@@ -18,7 +18,7 @@ const Navbar = () => {
   const ticking = timer.status !== 'idle';
 
   return (
-    <header className="py-3 px-3 sm:px-6 flex items-center justify-between gap-3">
+    <header className="py-3 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
       <NavLink to="/tasks" className="flex items-center gap-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-completed">
         <span aria-hidden="true" className="grid place-items-center w-8 h-8 rounded-lg bg-completed text-white font-bold">✓</span>
         <span className="text-lg sm:text-xl font-bold text-gunmetal">TaskTrackr</span>
@@ -32,7 +32,7 @@ const Navbar = () => {
             aria-label={`${PHASE_LABELS[timer.phase]} timer, ${formatClock(remainingMs)} left${timer.status === 'paused' ? ', paused' : ''}. Open the timer.`}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/80 text-gunmetal font-semibold tabular-nums hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-completed transition-colors"
           >
-            <span className={`w-2 h-2 rounded-full ${timer.status === 'running' ? 'bg-red-500 animate-pulse' : 'bg-smoke'}`} aria-hidden="true" />
+            {timer.status === 'paused' && <span>Paused</span>}
             {formatClock(remainingMs)}
           </button>
         )}
@@ -41,7 +41,7 @@ const Navbar = () => {
             <NavLink
               key={item.path}
               to={item.path}
-              className={({ isActive }) => `px-2.5 sm:px-4 py-2 rounded-lg font-medium flex items-center gap-2 text-sm sm:text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-completed ${
+              className={({ isActive }) => `min-h-11 min-w-11 justify-center px-2.5 sm:px-4 py-2 rounded-lg font-medium flex items-center gap-2 text-sm sm:text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-completed ${
                 isActive ? 'bg-gunmetal text-white shadow' : 'text-gunmetal hover:bg-white/70'
               }`}
             >
@@ -55,7 +55,7 @@ const Navbar = () => {
           type="button"
           onClick={() => { signOut(); navigate('/login'); }}
           title={user ? `Signed in as ${user.name}` : undefined}
-          className="px-2.5 sm:px-3 py-2 rounded-lg text-gunmetal font-medium flex items-center gap-2 text-sm sm:text-base hover:bg-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-completed transition-colors"
+          className="min-h-11 min-w-11 justify-center px-2.5 sm:px-3 py-2 rounded-lg text-gunmetal font-medium flex items-center gap-2 text-sm sm:text-base hover:bg-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-completed transition-colors"
         >
           <FaSignOutAlt aria-hidden="true" />
           <span className="hidden md:inline">Sign out</span>

@@ -7,10 +7,10 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Custom palette from image
+        // Workspace surfaces and text
         gunmetal: '#4B4F55',
-        smoke: '#7D8A96',
-        sageMist: '#C8D1CC',
+        smoke: '#52616b',
+        sageMist: '#e6ebe7',
         paleGreen: '#A4B3A4',
         fog: '#8F9295',
         
