@@ -35,8 +35,8 @@ const TaskColumn = ({ id, label, color, tasks, filtered, onAddTask, onEditTask, 
         </button>
       </header>
 
-      <div className="flex flex-col gap-2.5 min-h-[120px]">
-        <AnimatePresence initial={false}>
+      <div className={`relative flex-col gap-2.5 ${filtered && tasks.length === 0 ? 'hidden sm:flex sm:min-h-[80px]' : 'flex min-h-[120px]'}`}>
+        <AnimatePresence initial={false} mode="popLayout">
           {tasks.map((task) => (
             <motion.div key={task.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.18 }}>
               <TaskCard task={task} onEdit={onEditTask} onDelete={onDeleteTask} onFocus={onFocusTask} />
@@ -44,13 +44,14 @@ const TaskColumn = ({ id, label, color, tasks, filtered, onAddTask, onEditTask, 
           ))}
         </AnimatePresence>
 
-        {tasks.length === 0 && (
+        {tasks.length === 0 && filtered && <p className="p-3 text-sm text-gunmetal">No matching tasks</p>}
+        {tasks.length === 0 && !filtered && (
           <button
             type="button"
             onClick={onAddTask}
             className="flex-1 grid place-items-center rounded-xl border-2 border-dashed border-smoke/40 text-sm text-smoke px-3 py-8 hover:border-completed hover:text-completed transition-colors"
           >
-            {filtered ? 'No matching tasks.' : emptyHint[id]}
+            {emptyHint[id]}
           </button>
         )}
       </div>

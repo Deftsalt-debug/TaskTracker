@@ -26,7 +26,7 @@ async function start(t) {
     assert.equal(res.status, 201);
     return res.json.data;
   };
-  return { call, signUp };
+  return { call, signUp, db };
 }
 
 test('tokens: round trip, tamper, expiry, wrong secret', () => {
@@ -183,4 +183,19 @@ test('a finished focus session counts towards its task; breaks and skipped sessi
   assert.equal((await call('POST', '/api/pomodoro', { token, body: { ...base, session_type: 'work', completed: false } })).json.task, null);
   assert.equal((await call('POST', '/api/pomodoro', { token, body: { ...base, session_type: 'short_break' } })).json.task, null);
   assert.equal((await call('GET', '/api/tasks', { token })).json.data[0].completed_pomodoros, 2);
+});
+
+test('a counter failure leaves no partial focus history', async (t) => {
+  const { db, call, signUp } = await start(t);
+  const { token } = await signUp('bob');
+  const task = (await call('POST', '/api/tasks', { token, body: { title: 'Compiler lab' } })).json.data;
+  const body = { session_type: 'work', duration_minutes: 25, task_id: task.id, started_at: '2026-01-01T10:00Z' };
+  for (const patch of [{ completed: 'false' }, { ended_at: '2026-01-01T09:59Z' }]) {
+    assert.equal((await call('POST', '/api/pomodoro', { token, body: { ...body, ...patch } })).status, 400);
+  }
+  db.run("CREATE TRIGGER reject_counter BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT, 'test'); END");
+  assert.equal((await call('POST', '/api/pomodoro', { token, body })).status, 500);
+  assert.equal(db.get('SELECT count(*) AS n FROM pomodoro_sessions').n, 0);
+  db.run('DROP TRIGGER reject_counter');
+  assert.equal((await call('POST', '/api/pomodoro', { token, body })).json.task.completed_pomodoros, 1);
 });

@@ -83,6 +83,18 @@ export function openDatabase(file = process.env.DATABASE_PATH || DEFAULT_DB_PATH
     all(sql, params = []) {
       return sqlite.prepare(sql).all(...params);
     },
+    // A focus log and its task counter are one synchronous SQLite change.
+    transaction(write) {
+      sqlite.exec('BEGIN IMMEDIATE');
+      try {
+        const result = write();
+        sqlite.exec('COMMIT');
+        return result;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
     close() {
       sqlite.close();
     },

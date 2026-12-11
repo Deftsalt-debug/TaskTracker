@@ -6,6 +6,7 @@ import { FaPlus, FaSearch, FaTimes } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import axiosInstance, { errorMessage } from '../../api/axiosInstance';
 import { useTimer } from '../../timer/TimerContext';
+import { filterTasks } from '../../lib/taskFilters';
 import TaskColumn from './TaskColumn';
 import TaskCard from './TaskCard';
 import TaskModal from './TaskModal';
@@ -33,6 +34,7 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
   const [activeId, setActiveId] = useState(null);
   const [editingTask, setEditingTask] = useState(null); // a task, or { category } for a new one
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState('All');
   const searchRef = useRef(null);
 
   const sensors = useSensors(
@@ -58,11 +60,19 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [editingTask]);
 
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return tasks;
-    return tasks.filter((t) => `${t.title} ${t.description || ''}`.toLowerCase().includes(needle));
-  }, [tasks, query]);
+  // Keep relative dates correct for overnight sessions and sleeping tabs.
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    const refresh = () => setToday(new Date());
+    const timeout = setTimeout(refresh, Math.max(0, midnight.getTime() - Date.now()));
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [today]);
+  const visible = useMemo(() => filterTasks(tasks, scope, query, today), [tasks, scope, query, today]);
 
   const handleDragEnd = async ({ active, over }) => {
     setActiveId(null);
@@ -119,7 +129,7 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
             <kbd className="hidden sm:block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-gray-300 text-[11px] text-smoke font-sans" aria-hidden="true">/</kbd>
           )}
         </div>
-        {query.trim() && <p className="text-sm text-gunmetal" role="status">{visible.length} of {tasks.length} tasks</p>}
+
         <button
           type="button"
           onClick={() => setEditingTask({ category: 'upcoming' })}
@@ -130,6 +140,22 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
         </button>
       </div>
 
+      <div className="flex flex-wrap gap-1.5 items-center mb-4" role="group" aria-label="Task filters">
+        {['All', 'Open', 'Due today', 'Overdue'].map((label) => (
+          <button type="button" key={label} aria-pressed={scope === label} onClick={() => setScope(label)}
+            className={`px-3 py-2 text-sm font-semibold rounded-lg focus-visible:ring-2 focus-visible:ring-completed ${scope === label ? 'bg-gunmetal text-white' : 'text-gunmetal bg-white/80 hover:bg-white'}`}>
+            {label}
+          </button>
+        ))}
+        <span role="status" className="ml-auto text-sm text-gunmetal">
+          {visible.length} of {tasks.length} tasks
+        </span>
+        {(scope !== 'All' || query.trim()) && (
+          <button className="underline text-sm p-2 text-gunmetal" onClick={() => { setScope('All'); setQuery(''); searchRef.current?.focus(); }}>
+            Clear filters
+          </button>
+        )}
+      </div>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}
@@ -153,7 +179,7 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
               label={category.label}
               color={category.color}
               tasks={visible.filter((task) => task.category === category.id)}
-              filtered={Boolean(query.trim())}
+              filtered={scope !== 'All' || Boolean(query.trim())}
               onAddTask={() => setEditingTask({ category: category.id })}
               onEditTask={setEditingTask}
               onDeleteTask={handleDeleteTask}
@@ -175,6 +201,8 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
                 onTaskUpdated(savedTask);
                 toast.success('Task updated');
               } else {
+                setScope('All');
+                setQuery('');
                 onTaskCreated(savedTask);
               }
               setEditingTask(null);

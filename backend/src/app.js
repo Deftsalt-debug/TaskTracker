@@ -194,6 +194,8 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
     if (ended_at != null && (typeof ended_at !== 'string' || Number.isNaN(Date.parse(ended_at)))) return fail(res, 400, 'ended_at must be a date');
     if (notes != null && (typeof notes !== 'string' || notes.length > 1000)) return fail(res, 400, 'Keep notes under 1000 characters');
 
+    if (ended_at != null && Date.parse(ended_at) < Date.parse(started_at)) return fail(res, 400, 'A session cannot end before it starts');
+    if (completed !== undefined && ![true, false, 0, 1].includes(completed)) return fail(res, 400, 'Use a boolean for completed');
     let taskId = null;
     if (task_id != null && task_id !== '') {
       taskId = wholeNumber(task_id, 1, Number.MAX_SAFE_INTEGER);
@@ -202,24 +204,27 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
         return fail(res, 404, 'Task not found');
       }
     }
-    const { id } = db.run(
-      `INSERT INTO pomodoro_sessions (user_id, task_id, session_type, duration_minutes, started_at, ended_at, completed, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [req.userId, taskId, session_type, minutes, started_at, ended_at ?? null, completed === false || completed === 0 ? 0 : 1, notes ?? null],
-    );
-    // A finished focus session counts towards its task. Done here, in one
-    // statement, so two tabs finishing at once cannot lose an update; the
-    // estimate grows with it rather than showing "5 / 4".
-    let task = null;
-    if (taskId !== null && session_type === 'work' && completed !== false && completed !== 0) {
-      db.run(
-        `UPDATE tasks SET completed_pomodoros = completed_pomodoros + 1,
-                estimated_pomodoros = MAX(estimated_pomodoros, completed_pomodoros + 1), updated_at = ?
-         WHERE id = ? AND user_id = ?`,
-        [new Date().toISOString(), taskId, req.userId],
+    const { id, task } = db.transaction(() => {
+      const { id } = db.run(
+        `INSERT INTO pomodoro_sessions (user_id, task_id, session_type, duration_minutes, started_at, ended_at, completed, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [req.userId, taskId, session_type, minutes, started_at, ended_at ?? null, completed === false || completed === 0 ? 0 : 1, notes ?? null],
       );
-      task = formatTask(db.get('SELECT * FROM tasks WHERE id = ?', [taskId]));
-    }
+      // A finished focus session counts towards its task. Done here, in one
+      // statement, so two tabs finishing at once cannot lose an update; the
+      // estimate grows with it rather than showing "5 / 4".
+      let task = null;
+      if (taskId !== null && session_type === 'work' && completed !== false && completed !== 0) {
+        db.run(
+          `UPDATE tasks SET completed_pomodoros = completed_pomodoros + 1,
+                  estimated_pomodoros = MAX(estimated_pomodoros, completed_pomodoros + 1), updated_at = ?
+           WHERE id = ? AND user_id = ?`,
+          [new Date().toISOString(), taskId, req.userId],
+        );
+        task = formatTask(db.get('SELECT * FROM tasks WHERE id = ?', [taskId]));
+      }
+      return { id, task };
+    });
     res.status(201).json({ status: 'success', message: 'Pomodoro session saved', session_id: id, task });
   });
 
