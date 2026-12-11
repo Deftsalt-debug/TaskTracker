@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FaHistory, FaClock, FaTasks, FaCheckCircle, FaCalendarAlt, FaChartLine } from 'react-icons/fa';
+import { FaClock, FaTasks, FaCheckCircle, FaCalendarAlt } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import axiosInstance from '../api/axiosInstance';
 
@@ -13,7 +13,6 @@ const HistoryPage = () => {
     totalPomodoros: 0,
     totalMinutes: 0,
     completedTasks: 0,
-    averageSessionsPerTask: 0
   });
 
   useEffect(() => {
@@ -23,23 +22,15 @@ const HistoryPage = () => {
   const fetchHistory = async () => {
     try {
       setLoading(true);
-      
-      // Fetch Pomodoro History
-      const pomodoroResponse = await axiosInstance.get('/pomodoro');
-      if (pomodoroResponse.data.status === 'success') {
-        setPomodoroHistory(pomodoroResponse.data.data || []);
-      }
 
-      // Fetch All Tasks and Filter for Completed Ones
-      const tasksResponse = await axiosInstance.get('/tasks');
-      if (tasksResponse.data.status === 'success') {
-        const completedTasks = tasksResponse.data.data.filter(t => t.is_completed);
-        setTaskHistory(completedTasks || []);
-      }
-
-      // Calculate stats after both are fetched
-      calculateStats(pomodoroResponse.data.data || [], tasksResponse.data.data?.filter(t => t.is_completed) || []);
-      
+      const [sessions, tasks] = await Promise.all([
+        axiosInstance.get('/pomodoro'), axiosInstance.get('/tasks'),
+      ]);
+      const log = sessions.data.data || [];
+      const completed = (tasks.data.data || []).filter(task => task.is_completed);
+      setPomodoroHistory(log);
+      setTaskHistory(completed);
+      calculateStats(log, completed);
     } catch (error) {
       toast.error('Failed to load history');
       console.error('History fetch error:', error);
@@ -49,26 +40,24 @@ const HistoryPage = () => {
   };
 
   const calculateStats = (pomodoros, tasks) => {
-    const totalPomodoros = pomodoros.filter(p => p.completed).length;
-    const totalMinutes = pomodoros
-      .filter(p => p.completed)
+    const complete = pomodoros.filter(p => p.completed);
+    const totalPomodoros = complete.length;
+    const totalMinutes = complete
       .reduce((sum, p) => sum + parseInt(p.duration_minutes || 0), 0);
     const completedTasks = tasks.length;
-    const averageSessionsPerTask = completedTasks > 0 ? (totalPomodoros / completedTasks).toFixed(1) : 0;
 
     setStats({
       totalPomodoros,
       totalMinutes,
-      completedTasks,
-      averageSessionsPerTask
+      completedTasks
     });
   };
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
-      month: 'short', 
-      day: 'numeric', 
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
@@ -124,71 +113,25 @@ const HistoryPage = () => {
 
   return (
     <div className="max-w-7xl mx-auto py-4 sm:py-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6"
-      >
-        <div className="flex items-center gap-3 mb-4">
-          <FaHistory className="text-3xl text-completed" />
-          <h1 className="text-3xl sm:text-4xl font-bold text-gunmetal">History</h1>
-        </div>
-        <p className="text-smoke text-sm sm:text-base">
-          Track your productivity journey and pomodoro sessions
+      <header className="mb-6">
+        <h1 className="text-3xl sm:text-4xl font-bold text-gunmetal">History</h1>
+        <p className="mt-2 text-smoke">
+          {formatDuration(stats.totalMinutes)} in {stats.totalPomodoros} completed sessions, including breaks.
+          {' '}{stats.completedTasks} tasks done.
         </p>
-      </motion.div>
-
-      {/* Statistics Cards */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6"
-      >
-        <div className="bg-white rounded-lg p-4 shadow-md">
-          <div className="flex items-center gap-2 mb-2">
-            <FaClock className="text-completed text-xl" />
-            <span className="text-xs sm:text-sm text-smoke">Total Pomodoros</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-gunmetal">{stats.totalPomodoros}</p>
-        </div>
-
-        <div className="bg-white rounded-lg p-4 shadow-md">
-          <div className="flex items-center gap-2 mb-2">
-            <FaChartLine className="text-blue-500 text-xl" />
-            <span className="text-xs sm:text-sm text-smoke">Total Time</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-gunmetal">{formatDuration(stats.totalMinutes)}</p>
-        </div>
-
-        <div className="bg-white rounded-lg p-4 shadow-md">
-          <div className="flex items-center gap-2 mb-2">
-            <FaCheckCircle className="text-green-500 text-xl" />
-            <span className="text-xs sm:text-sm text-smoke">Tasks Done</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-gunmetal">{stats.completedTasks}</p>
-        </div>
-
-        <div className="bg-white rounded-lg p-4 shadow-md">
-          <div className="flex items-center gap-2 mb-2">
-            <FaTasks className="text-purple-500 text-xl" />
-            <span className="text-xs sm:text-sm text-smoke">Avg Sessions</span>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-gunmetal">{stats.averageSessionsPerTask}</p>
-        </div>
-      </motion.div>
+      </header>
 
       {/* Tab Switcher */}
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={false}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.2 }}
+        transition={{ duration: 0.16 }}
         className="flex gap-2 mb-4"
       >
         <button
+          aria-pressed={activeTab === 'pomodoro'}
           onClick={() => setActiveTab('pomodoro')}
-          className={`flex-1 px-4 py-3 rounded-lg font-semibold transition-all ${
+          className={`flex-1 px-4 py-3 rounded-lg font-semibold transition-colors ${
             activeTab === 'pomodoro'
               ? 'bg-completed text-white shadow-md'
               : 'bg-white text-gunmetal hover:bg-gray-100'
@@ -198,8 +141,9 @@ const HistoryPage = () => {
           Pomodoro Sessions ({pomodoroHistory.length})
         </button>
         <button
+          aria-pressed={activeTab === 'tasks'}
           onClick={() => setActiveTab('tasks')}
-          className={`flex-1 px-4 py-3 rounded-lg font-semibold transition-all ${
+          className={`flex-1 px-4 py-3 rounded-lg font-semibold transition-colors ${
             activeTab === 'tasks'
               ? 'bg-completed text-white shadow-md'
               : 'bg-white text-gunmetal hover:bg-gray-100'
@@ -212,9 +156,9 @@ const HistoryPage = () => {
 
       {/* Content Area */}
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={false}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
+        transition={{ duration: 0.16 }}
         className="bg-white rounded-xl shadow-lg p-4 sm:p-6"
       >
         {activeTab === 'pomodoro' ? (
@@ -224,7 +168,7 @@ const HistoryPage = () => {
               <div className="text-center py-12">
                 <FaClock className="text-6xl text-gray-300 mx-auto mb-4" />
                 <p className="text-smoke text-lg">No pomodoro sessions yet</p>
-                <p className="text-sm text-gray-400 mt-2">Start a focus session to see your history here</p>
+                <p className="text-sm text-smoke mt-2">Start a focus session to see your history here</p>
               </div>
             ) : (
               pomodoroHistory.map((session, index) => (
@@ -274,7 +218,7 @@ const HistoryPage = () => {
               <div className="text-center py-12">
                 <FaTasks className="text-6xl text-gray-300 mx-auto mb-4" />
                 <p className="text-smoke text-lg">No completed tasks yet</p>
-                <p className="text-sm text-gray-400 mt-2">Complete some tasks to see your accomplishments here</p>
+                <p className="text-sm text-smoke mt-2">Complete some tasks to see your accomplishments here</p>
               </div>
             ) : (
               taskHistory.map((task, index) => (

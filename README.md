@@ -10,9 +10,9 @@ A Kanban board with a Pomodoro timer built in. Plan the work in four columns, pi
 
 | | |
 |---|---|
-| **Board** | Four columns: Priority, Upcoming, In Progress and Completed. Drag cards between them with a mouse, touch or the keyboard. Moving a card into Completed marks it done and timestamps it. |
+| **Board** | Four columns: Priority, Upcoming, In Progress and Completed. Drag cards between them with a mouse, touch or the keyboard. Use the circle beside a task to mark it done or reopen it in Upcoming. |
 | **Task cards** | Priority, a due date worded by urgency ("Due tomorrow", "3 days overdue"), and a bar showing focus sessions done against the estimate. |
-| **Search and shortcuts** | Filter the board as you type. Press `/` to search and `N` for a new task. |
+| **Search and shortcuts** | Filter by open tasks, due today or overdue. Search as you type. Press `/` to search and `N` for a new task. |
 | **Focus timer** | Focus, short break and long break, with a long break after every fourth focus session. Lengths are adjustable. Press `Space` to start or pause. |
 | **A timer that keeps time** | The timer stores when it ends rather than counting down, so it stays accurate in a background tab, keeps running while you use other pages, and survives a reload. The time left shows in the navigation bar and the browser tab title. |
 | **History** | Every session and completed task, with totals. |
@@ -20,7 +20,7 @@ A Kanban board with a Pomodoro timer built in. Plan the work in four columns, pi
 
 | Focus timer | History |
 |---|---|
-| ![The focus timer mid-session, with a progress ring and the selected task](docs/screenshots/focus.jpg) | ![The history page listing completed focus sessions](docs/screenshots/history.jpg) |
+| ![The paused focus timer, with a progress ring and the selected task](docs/screenshots/focus.jpg) | ![The history page listing completed focus sessions](docs/screenshots/history.jpg) |
 
 ## Run it
 
@@ -33,7 +33,7 @@ npm run setup
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173) and choose **Explore a demo workspace**, or create an account.
+Open [localhost:5173](http://localhost:5173) and choose **Open demo workspace**, or create an account.
 
 `npm run dev` starts the API on port 8080 and the Vite dev server on port 5173. To use it from a phone on the same Wi-Fi, run `npm run dev --prefix frontend -- --host` instead of the frontend half and open the address Vite prints.
 

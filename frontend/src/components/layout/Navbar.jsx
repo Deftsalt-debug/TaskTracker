@@ -18,9 +18,9 @@ const Navbar = () => {
   const ticking = timer.status !== 'idle';
 
   return (
-    <header className="py-3 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
+    <header className="masthead py-3 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
       <NavLink to="/tasks" className="flex items-center gap-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-completed">
-        <span aria-hidden="true" className="grid place-items-center w-8 h-8 rounded-lg bg-completed text-white font-bold">✓</span>
+        <span aria-hidden="true" className="taskmark">✓</span>
         <span className="text-lg sm:text-xl font-bold text-gunmetal">TaskTrackr</span>
       </NavLink>
 

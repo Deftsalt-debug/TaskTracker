@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, useSensor, useSensors } from '@dnd-kit/core';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { FaPlus, FaSearch, FaTimes } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import axiosInstance, { errorMessage } from '../../api/axiosInstance';
-import { useTimer } from '../../timer/TimerContext';
+import { useTaskSelection } from '../../timer/TimerContext';
 import { filterTasks } from '../../lib/taskFilters';
 import TaskColumn from './TaskColumn';
 import TaskCard from './TaskCard';
-import TaskModal from './TaskModal';
+import { isSameLocalDay } from '../../lib/dates';
+const TaskModal = React.lazy(() => import('./TaskModal'));
 
 const categories = [
   { id: 'priority', label: 'Priority', color: 'bg-priority' },
@@ -30,12 +31,13 @@ const columnKeyboardCoordinates = (event, { currentCoordinates }) => {
 /** The four-column board: search, drag and drop between columns, and the create / edit modal. */
 const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
   const navigate = useNavigate();
-  const { selectTask } = useTimer();
+  const selectTask = useTaskSelection();
   const [activeId, setActiveId] = useState(null);
   const [editingTask, setEditingTask] = useState(null); // a task, or { category } for a new one
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState('All');
   const searchRef = useRef(null);
+  const pendingMoves = useRef(new Set());
 
   const sensors = useSensors(
     // A small movement threshold lets a plain click through to the card's buttons.
@@ -56,8 +58,8 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
         setEditingTask({ category: 'upcoming' });
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [editingTask]);
 
   // Keep relative dates correct for overnight sessions and sleeping tabs.
@@ -79,7 +81,8 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
     if (!over) return;
     const task = tasks.find((t) => t.id === active.id);
     const newCategory = over.id;
-    if (!task || task.category === newCategory) return;
+    if (!task || task.category === newCategory || pendingMoves.current.has(task.id)) return;
+    pendingMoves.current.add(task.id);
 
     // Move the card at once, then confirm with the server; put it back if that fails.
     onTaskUpdated({ ...task, category: newCategory });
@@ -89,6 +92,8 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
     } catch (error) {
       onTaskUpdated(task);
       toast.error(errorMessage(error, 'Failed to move task'));
+    } finally {
+      pendingMoves.current.delete(task.id);
     }
   };
 
@@ -107,11 +112,30 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
   };
 
   const activeTask = tasks.find((t) => t.id === activeId);
+  const { doneToday, count } = useMemo(() => {
+    let doneToday = 0;
+    let count = 0;
+    for (const task of tasks) {
+      if (task.category !== 'completed') continue;
+      count++;
+      if (task.completed_at && isSameLocalDay(task.completed_at, today)) doneToday++;
+    }
+    return { doneToday, count };
+  }, [tasks, today]);
+  const day = today.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-3 pt-1 pb-4">
-        <div className="relative flex-1 min-w-[200px] max-w-md">
+    <MotionConfig reducedMotion="user">
+      <div className="workspace-tools">
+        <div className="daily">
+          <h1>{day}</h1>
+          <div className="daily-progress">
+            {tasks.length > 0 && <progress value={count} max={tasks.length} aria-label="Board progress" />}
+            <span>{doneToday} done today</span>
+            {tasks.length > 0 && <span>{Math.round(100 * count / tasks.length)}% complete</span>}
+          </div>
+        </div>
+        <div className="task-search relative">
           <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-smoke" size={13} aria-hidden="true" />
           <input
             ref={searchRef}
@@ -133,14 +157,14 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
         <button
           type="button"
           onClick={() => setEditingTask({ category: 'upcoming' })}
-          className="ml-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-completed text-white font-semibold shadow-sm hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-completed transition-colors"
+          className="new-task inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-completed text-white font-semibold shadow-sm hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-completed transition-colors"
         >
           <FaPlus size={12} aria-hidden="true" />New task
           <kbd className="hidden sm:inline px-1.5 rounded bg-white/20 text-[11px] font-sans" aria-hidden="true">N</kbd>
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 items-center mb-4" role="group" aria-label="Task filters">
+      <div className="filters" role="group" aria-label="Task filters">
         {['All', 'Open', 'Due today', 'Overdue'].map((label) => (
           <button type="button" key={label} aria-pressed={scope === label} onClick={() => setScope(label)}
             className={`px-3 py-2 text-sm font-semibold rounded-lg focus-visible:ring-2 focus-visible:ring-completed ${scope === label ? 'bg-gunmetal text-white' : 'text-gunmetal bg-white/80 hover:bg-white'}`}>
@@ -171,7 +195,7 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
           },
         }}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pb-8 items-start">
+        <div className="lanes">
           {categories.map((category) => (
             <TaskColumn
               key={category.id}
@@ -184,6 +208,7 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
               onEditTask={setEditingTask}
               onDeleteTask={handleDeleteTask}
               onFocusTask={handleFocusTask}
+              onToggle={(task) => handleDragEnd({ active: task, over: { id: task.category === 'completed' ? 'upcoming' : 'completed' } })}
             />
           ))}
         </div>
@@ -191,6 +216,7 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
         <DragOverlay>{activeTask ? <TaskCard task={activeTask} overlay /> : null}</DragOverlay>
       </DndContext>
 
+      <React.Suspense fallback={<p role="status">Opening task…</p>}>
       <AnimatePresence>
         {editingTask && (
           <TaskModal
@@ -210,7 +236,8 @@ const TaskBoard = ({ tasks, onTaskCreated, onTaskUpdated, onTaskDeleted }) => {
           />
         )}
       </AnimatePresence>
-    </>
+      </React.Suspense>
+    </MotionConfig>
   );
 };
 

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { FaPlay, FaPause, FaRedo, FaStepForward, FaCog } from 'react-icons/fa';
 import axiosInstance from '../api/axiosInstance';
 import { useTimer } from '../timer/TimerContext';
@@ -30,7 +29,7 @@ const FocusPage = () => {
   // Space starts and pauses, unless a control that uses Space itself has focus.
   useEffect(() => {
     const onKey = (event) => {
-      if (event.code !== 'Space' || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(event.target.tagName)) return;
+      if (event.repeat || event.code !== 'Space' || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(event.target.tagName)) return;
       event.preventDefault();
       toggle();
     };
@@ -42,8 +41,8 @@ const FocusPage = () => {
   const untilLongBreak = LONG_BREAK_EVERY - (timer.completedWork % LONG_BREAK_EVERY);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="max-w-xl mx-auto py-4 sm:py-8">
-      <div className="bg-white rounded-3xl shadow-lg p-5 sm:p-8">
+    <div className="focus-page max-w-xl mx-auto py-4 sm:py-8">
+      <div className="p-2 sm:p-8">
         <div className="flex p-1 rounded-xl bg-gray-100" role="group" aria-label="Session type">
           {PHASES.map((phase) => (
             <button
@@ -62,9 +61,13 @@ const FocusPage = () => {
 
         <div className="relative mx-auto mt-7 w-full max-w-[280px] aspect-square">
           <svg viewBox="0 0 280 280" className="w-full h-full -rotate-90" aria-hidden="true">
-            <circle cx="140" cy="140" r={RADIUS} fill="none" strokeWidth="12" className="stroke-gray-100" />
+            {Array.from({ length: 60 }, (_, i) => (
+              <line key={i} x1="140" x2="140" y1="5" y2={i % 5 ? 9 : 14}
+                transform={`rotate(${6 * i} 140 140)`} stroke={i % 5 ? '#91b3aa' : '#125747'} strokeWidth={i % 5 ? 1 : 3} />
+            ))}
+            <circle cx="140" cy="140" r={RADIUS} fill="none" strokeWidth="7" className="stroke-gray-100" />
             <circle
-              cx="140" cy="140" r={RADIUS} fill="none" strokeWidth="12" strokeLinecap="round"
+              cx="140" cy="140" r={RADIUS} fill="none" strokeWidth="7" strokeLinecap="round"
               className={`${ring[timer.phase]} transition-[stroke-dashoffset] duration-500 ease-linear`}
               strokeDasharray={CIRCUMFERENCE}
               strokeDashoffset={CIRCUMFERENCE * progress}
@@ -141,7 +144,7 @@ const FocusPage = () => {
           </fieldset>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 };
 

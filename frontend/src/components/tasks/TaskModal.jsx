@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion } from 'framer-motion';
 import { FaTimes, FaSpinner } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import axiosInstance, { errorMessage } from '../../api/axiosInstance';
@@ -29,12 +29,24 @@ const TaskModal = ({ task, onClose, onSave }) => {
     }
   }, [task]);
 
-  // Escape closes the form, as a dialog should.
+  const dialog = useRef(null);
   useEffect(() => {
-    const onKey = (event) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const opener = document.activeElement;
+    dialog.current.querySelector('#task-title')?.focus({ preventScroll: true });
+    return () => opener?.focus({ preventScroll: true });
+  }, []);
+
+  const onDialogKey = (event) => {
+    if (event.key === 'Escape') onClose();
+    if (event.key !== 'Tab') return;
+    const controls = dialog.current.querySelectorAll('button:enabled, input:enabled, select:enabled, textarea:enabled');
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -67,7 +79,7 @@ const TaskModal = ({ task, onClose, onSave }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-start justify-center z-50 p-3 sm:p-4 overflow-y-auto"
       onClick={onClose}
     >
       <motion.div
@@ -75,6 +87,8 @@ const TaskModal = ({ task, onClose, onSave }) => {
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
         onClick={(e) => e.stopPropagation()}
+        ref={dialog}
+        onKeyDown={onDialogKey}
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-modal-title"
@@ -89,7 +103,7 @@ const TaskModal = ({ task, onClose, onSave }) => {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid place-items-center w-9 h-9 rounded-lg text-smoke hover:text-gunmetal hover:bg-gray-100 transition-colors"
+            className="grid place-items-center w-11 h-11 rounded-lg text-smoke hover:text-gunmetal hover:bg-gray-100 transition-colors"
           >
             <FaTimes size={18} />
           </button>
@@ -110,7 +124,6 @@ const TaskModal = ({ task, onClose, onSave }) => {
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-completed focus:border-transparent"
               placeholder="What needs doing?"
               maxLength={200}
-              autoFocus
               required
             />
           </div>

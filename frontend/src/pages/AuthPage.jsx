@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { FaEnvelope, FaLock, FaSpinner, FaUser } from 'react-icons/fa';
 import axiosInstance, { errorMessage } from '../api/axiosInstance';
 import { signIn } from '../auth';
+import { DEFAULT_DURATIONS } from '../timer/engine';
 
 function Field({ id, label, icon: Icon, hint, ...input }) {
   return (
@@ -60,7 +61,6 @@ const AuthPage = ({ mode }) => {
     try {
       const response = await axiosInstance.post('/auth/demo');
       signIn(response.data.data);
-      toast.success('Demo workspace ready.');
     } catch (err) {
       setError(errorMessage(err, 'Could not start the demo.'));
       setBusy(null);
@@ -68,9 +68,22 @@ const AuthPage = ({ mode }) => {
   };
 
   return (
-    <main className="min-h-screen bg-sageMist flex items-center justify-center px-4 py-8">
-      <section className="w-full max-w-md rounded-xl bg-white p-6 sm:p-10">
-        <p className="mb-5 font-semibold text-completed">TaskTrackr</p>
+    <main className="account">
+      <aside className="account-dial">
+        <p className="wordmark">TaskTrackr</p>
+        <div className="dial-face" aria-hidden="true">
+          <svg viewBox="0 0 320 320">
+            <circle cx="160" cy="160" r="150" fill="none" stroke="currentColor" strokeWidth="0.6" />
+            {Array.from({ length: 60 }, (_, i) => (
+              <line key={i} x1="160" y1="17" x2="160" y2={i % 5 ? 27 : 39}
+                transform={`rotate(${6 * i} 160 160)`} stroke={i < DEFAULT_DURATIONS.work ? '#ffe28e' : '#87b7a7'} strokeWidth={i % 5 ? 2 : 5} />
+            ))}
+          </svg>
+          <div><b>{DEFAULT_DURATIONS.work}:00</b><span>Focus</span></div>
+        </div>
+        <p className="account-note">One task at a time.<br />Start with a {DEFAULT_DURATIONS.short_break}-minute break after your first session.</p>
+      </aside>
+      <section className="account-fields">
         <h1 className="text-3xl font-bold text-gunmetal">{registering ? 'Create an account' : 'Sign in'}</h1>
         <form onSubmit={submit} className="space-y-4 mt-7">
           {registering && (
@@ -103,7 +116,7 @@ const AuthPage = ({ mode }) => {
           </button>
         </form>
 
-        <div className="flex items-center gap-3 my-5 text-xs uppercase tracking-wider text-smoke">
+        <div className="flex items-center gap-3 my-5 text-sm text-smoke">
           <span className="h-px flex-1 bg-gray-200" />or<span className="h-px flex-1 bg-gray-200" />
         </div>
 
@@ -116,7 +129,7 @@ const AuthPage = ({ mode }) => {
           {busy === 'demo' && <FaSpinner className="animate-spin" aria-hidden="true" />}
           Open demo workspace
         </button>
-        <p className="mt-2 text-xs text-smoke text-center">Opens a separate account with sample tasks.</p>
+        <p className="mt-2 text-xs text-smoke text-center">Try the board and timer with sample tasks.</p>
 
         <p className="mt-7 text-sm text-smoke text-center">
           {registering ? 'Already have an account? ' : 'New here? '}

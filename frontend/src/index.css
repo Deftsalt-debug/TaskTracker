@@ -2,31 +2,123 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+:root {
+  color: #172f2b;
+  font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --pine: #0c473c;
+  --rule: #cedbd6;
 }
-
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+:focus-visible { outline: solid 3px #157354; outline-offset: 2px }
+button, .masthead a { min-height: 44px }
+button { touch-action: manipulation }
+.account { display: grid; grid-template-columns: 46% 1fr; min-height: 100svh; background: #fffef9 }
+.account-dial {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 2rem;
+  padding: clamp(2rem, 4vw, 5rem);
+  color: #fffef9;
+  background: var(--pine);
 }
-
-/* Custom select dropdown styling for task selector */
-select[size] {
-  height: auto !important;
+.taskmark, .wordmark::before {
+  display: inline-grid;
+  place-content: center;
+  width: 1.65em;
+  aspect-ratio: 1;
+  line-height: 1;
+  border-radius: 50%;
+  color: var(--pine);
+  background: #ffe28e;
+  font-weight: 900;
 }
-
-/* Hide scrollbar for timer container but keep scrolling functionality */
-.timer-container::-webkit-scrollbar {
-  display: none;
+.wordmark { display: flex; align-items:center; gap:.6em; font-size:1.45rem; font-weight: 800; letter-spacing:-.04em }
+.wordmark::before { content: '✓' }
+.dial-face {
+  width: min(100%, 53vh, 32rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-self: center;
+  place-items: center;
+  container-type: inline-size;
 }
-
-.timer-container {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+.dial-face > * { grid-area: 1 / 1; width: 100%; text-align: center }
+.dial-face svg { color: #76a394 }
+.dial-face b, .focus-page [role="timer"] {
+  font-family: Menlo, Consolas, monospace;
+  letter-spacing: -.075em;
+  padding-inline-end: .075em;
+}
+.dial-face b { font-size: 18cqw; line-height: 1.2 }
+.dial-face span { display:block; color: #ffe28e; font-weight:600; font-size:5cqw }
+.account-note { font-size: 1rem; color:#b2d4c9 }
+.account-note::first-line { color:white; font-size:1.45rem; font-weight:600 }
+.account-fields { place-self: center; margin: 2rem 0; width: min(80%, 24rem) }
+.account-fields h1 { font-size:clamp(2rem, 3vw, 2.6rem); line-height:1.15; letter-spacing:-.035em }
+.account-fields input, .task-search input { border:1px solid #a7bcb4; border-radius:7px; background:#fff }
+.account-fields a { display:inline-block; padding: .7rem .1rem }
+.masthead { border-bottom:1px solid var(--rule); background: white }
+.masthead > div { flex-wrap: wrap }
+.masthead > div > button:first-child { background:#ffe28e }
+.masthead nav a:hover:not([aria-current]), .masthead > div > button:last-child:hover { background: #e1ede7 }
+.workspace { max-width: 110rem; margin: auto; padding:clamp(1rem,2.5vw,3rem) 0 4rem }
+.workspace-tools { display:flex; flex-wrap:wrap; align-items:center; gap: .75rem }
+.daily { margin-right:auto }
+.daily h1 { font-size:clamp(1.8rem,2.5vw,2.4rem); font-weight:700; letter-spacing:-.04em; line-height:1.2 }
+.daily-progress { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin-top: .45rem; color:#455f59; font-size:.875rem }
+.daily-progress span + span { border-left:1px solid #a7bcb4; padding-left:.65rem }
+.daily-progress progress { appearance: none; width: 5rem; height:.45rem; background:var(--rule); color:var(--pine); border:0; border-radius:6px; overflow:hidden }
+progress::-webkit-progress-bar { background:var(--rule) }
+progress::-webkit-progress-value { background: var(--pine) }
+progress::-moz-progress-bar { background: var(--pine) }
+.new-task { min-height:46px }
+.task-search { max-width: 22rem; flex: 1 1 9rem }
+.task-search button { width:44px; right:2px }
+.filters { margin: 1.25rem 0 .75rem; display:flex; align-items:center; flex-wrap: wrap; border-bottom:1px solid var(--rule) }
+.filters [aria-pressed] { border-bottom: 3px solid transparent; background:none; border-radius:0; color:#455f59; padding-inline: clamp(.6rem, 1.2vw, 1.35rem) }
+.filters [aria-pressed="true"] { border-color:var(--pine); color:var(--pine) }
+.filters [aria-pressed]:hover { background: #e1ede7 }
+.lanes { display: grid; gap: 1.2rem; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.lane { min-width:0 }
+.lane-title { margin-bottom:.35rem }
+.lane-title h3 { font-size: 1.06rem; letter-spacing:-.015em }
+.lane-title span[aria-label] { background:#dfeae5 }
+.ticket { border-color:var(--rule); border-radius: 8px; box-shadow:0 2px 3px #18392406; overflow-wrap:anywhere }
+.ticket:focus-within, .ticket:hover { border-color:#92aea4; box-shadow:0 3px 6px #1839240a }
+.ticket .text-xs, .account-fields .text-xs { font-size:.8125rem }
+.finish-task { display:grid; place-items:center; width:44px; margin:-11px -3px -11px -12px }
+.finish-task span { display:grid; place-items:center; width:19px; height:19px; border:1.5px solid #90a79f; border-radius:50% }
+.finish-task:hover span { border-color:var(--pine); background:#e1ede7 }
+.finish-task[aria-pressed=true] span { background:var(--pine); color:#fff; border-color:var(--pine) }
+.session-bar { height:4px; background:#e0ebe5; border-radius:6px }
+.ticket-actions { border-top:1px solid #e4ede9; margin: .75rem -.4rem -.6rem; padding-top: .16rem }
+.ticket-actions > span { padding-left:.4rem }
+.focus-page [role=group] { background:#dae7e1 }
+@media (max-width: 1080px) {
+  .lanes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .daily { flex-basis:100% }
+  .task-search { max-width:none }
+}
+@media (max-width: 740px) {
+  .account { grid-template-columns: 1fr; grid-template-rows: auto 1fr }
+  .account-dial { display:flex; gap:1rem; justify-content:space-between; align-items:center; padding:.75rem 6vw }
+  .account-note { display:none }
+  .dial-face { width:min(27vw, 7rem) }
+  .account-fields { width:min(88%,24rem); margin:1.7rem 0; align-self:start }
+  .filters { margin-top:.75rem; border-bottom:none }
+  .filters [role=status] { flex:1 0 55%; padding:.6rem 0; border-top:1px solid var(--rule) }
+  .filters [aria-pressed] { padding-inline: .25rem; flex:1 0 auto }
+  .task-search input { padding-right:2.4rem }
+  .new-task { padding-inline:.7rem }
+  .masthead { gap:.25rem }
+  .masthead > div:has(> button:first-child) { justify-content:space-between; width:100% }
+}
+@media (max-width: 625px) { .lanes { grid-template-columns:1fr } }
+@media (max-width: 350px) {
+  .masthead > div { width:100%; justify-content:space-between }
+  .daily-progress progress { width:3rem }
+  .new-task { font-size: .875rem }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important }
 }

@@ -8,24 +8,24 @@ export default {
     extend: {
       colors: {
         // Workspace surfaces and text
-        gunmetal: '#4B4F55',
-        smoke: '#52616b',
-        sageMist: '#e6ebe7',
-        paleGreen: '#A4B3A4',
+        gunmetal: '#172f2b',
+        smoke: '#455f59',
+        sageMist: '#f2f6f4',
+        paleGreen: '#697ea9',
         fog: '#8F9295',
-        
+
         // Task category colors
-        upcoming: '#A4B3A4',      // Pale Green
-        inProgress: '#708238',    // Olive for In Progress
-        priority: '#9a6b4f',      // Brown for Priority
-        completed: '#556b2f',     // Dark Olive Green for Completed
-        
+        upcoming: '#697ea9',
+        inProgress: '#147960',
+        priority: '#bb542d',
+        completed: '#126145',
+
         // Additional theme colors
         primary: {
           50: '#f0f9ff',
-          500: '#708238',
-          600: '#556b2f',
-          700: '#4a5c28',
+          500: '#147960',
+          600: '#126145',
+          700: '#0f503b',
         }
       },
       animation: {

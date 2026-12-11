@@ -11,6 +11,12 @@ import * as engine from './engine';
 
 const STORAGE_KEY = 'tasktrackr:timer';
 const TimerContext = createContext(null);
+const TaskSelection = createContext(null);
+
+// Selecting a task doesn't require the board to subscribe to every clock tick.
+export function useTaskSelection() {
+  return useContext(TaskSelection);
+}
 
 function load() {
   try {
@@ -112,6 +118,9 @@ export function TimerProvider({ children }) {
     };
   }, [timer, now]);
 
+  const selectTask = useCallback((taskId) => {
+    setTimer(state => engine.selectTask(state, taskId));
+  }, []);
   const value = useMemo(() => {
     const update = (fn) => setTimer((state) => fn(state, Date.now()));
     return {
@@ -123,12 +132,14 @@ export function TimerProvider({ children }) {
       reset: () => update(engine.reset),
       skip: () => complete(false),
       goToPhase: (phase) => update((state) => engine.goToPhase(state, phase)),
-      selectTask: (taskId) => update((state) => engine.selectTask(state, taskId)),
+      selectTask,
       setDurations: (durations) => update((state) => engine.setDurations(state, durations)),
     };
-  }, [timer, now, complete]);
+  }, [timer, now, complete, selectTask]);
 
-  return <TimerContext.Provider value={value}>{children}</TimerContext.Provider>;
+  return (<TimerContext.Provider value={value}>
+    <TaskSelection.Provider value={selectTask}>{children}</TaskSelection.Provider>
+  </TimerContext.Provider>);
 }
 
 export function useTimer() {

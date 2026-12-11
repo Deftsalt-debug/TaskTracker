@@ -31,24 +31,18 @@ const TasksPage = () => {
     return () => window.removeEventListener('tasksStale', refresh);
   }, []);
 
-  // The footer statistics listen for this to refresh themselves.
-  const announce = () => window.dispatchEvent(new Event('taskChange'));
-
   const handleTaskCreated = (newTask) => {
     setTasks((current) => [newTask, ...current]);
     toast.success('Task created');
-    announce();
   };
 
   const handleTaskUpdated = (updatedTask) => {
     setTasks((current) => current.map((t) => (t.id === updatedTask.id ? updatedTask : t)));
-    announce();
   };
 
   const handleTaskDeleted = (taskId) => {
     setTasks((current) => current.filter((t) => t.id !== taskId));
     toast.success('Task deleted');
-    announce();
   };
 
   if (loading) {
@@ -73,9 +67,9 @@ const TasksPage = () => {
   }
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="h-full">
+    <div className="workspace">
       <TaskBoard tasks={tasks} onTaskCreated={handleTaskCreated} onTaskUpdated={handleTaskUpdated} onTaskDeleted={handleTaskDeleted} />
-    </motion.div>
+    </div>
   );
 };
 

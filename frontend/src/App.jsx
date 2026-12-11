@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import TasksPage from './pages/TasksPage';
-import FocusPage from './pages/FocusPage';
-import HistoryPage from './pages/HistoryPage';
+const TasksPage = React.lazy(() => import('./pages/TasksPage'));
+const FocusPage = React.lazy(() => import('./pages/FocusPage'));
+const HistoryPage = React.lazy(() => import('./pages/HistoryPage'));
 import AuthPage from './pages/AuthPage';
 import Navbar from './components/layout/Navbar';
-import DashboardFooter from './components/layout/DashboardFooter';
 import { getToken } from './auth';
 import { TimerProvider } from './timer/TimerContext';
 
@@ -27,7 +26,7 @@ function App() {
   return (
     <Router>
       <div className="min-h-screen bg-sageMist flex flex-col">
-        <Toaster position="top-right" toastOptions={{ duration: 2500 }} />
+        <Toaster position="bottom-center" toastOptions={{ duration: 2500 }} />
         <Routes>
           <Route path="/login" element={isAuthenticated ? <Navigate to="/tasks" replace /> : <AuthPage mode="login" />} />
           <Route path="/register" element={isAuthenticated ? <Navigate to="/tasks" replace /> : <AuthPage mode="register" />} />
@@ -36,17 +35,19 @@ function App() {
             element={
               isAuthenticated ? (
                 <TimerProvider>
-                <div className="flex flex-col h-screen">
+                <div className="flex flex-col h-dvh">
                   <Navbar />
                   <main className="flex-1 min-h-0 flex flex-col">
+                    <React.Suspense fallback={<p role="status" className="p-6">Opening workspace…</p>}>
                     <Routes>
                       <Route path="/tasks" element={<div className="flex-1 px-3 sm:px-6 overflow-y-auto"><TasksPage /></div>} />
                       <Route path="/focus" element={<div className="flex-1 px-3 sm:px-6 overflow-y-auto"><FocusPage /></div>} />
                       <Route path="/history" element={<div className="flex-1 px-3 sm:px-6 overflow-y-auto"><HistoryPage /></div>} />
                       <Route path="*" element={<Navigate to="/tasks" replace />} />
                     </Routes>
+                    </React.Suspense>
                   </main>
-                  <DashboardFooter />
+
                 </div>
                 </TimerProvider>
               ) : (
