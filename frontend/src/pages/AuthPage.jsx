@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaEnvelope, FaLock, FaSpinner, FaUser } from 'react-icons/fa';
 import axiosInstance, { errorMessage } from '../api/axiosInstance';
+import { dayKey } from '../lib/history';
 import { signIn } from '../auth';
 import { DEFAULT_DURATIONS } from '../timer/engine';
 
@@ -59,7 +60,7 @@ const AuthPage = ({ mode }) => {
     setBusy('demo');
     setError('');
     try {
-      const response = await axiosInstance.post('/auth/demo');
+      const response = await axiosInstance.post('/auth/demo', { today: dayKey(Date.now()) });
       signIn(response.data.data);
     } catch (err) {
       setError(errorMessage(err, 'Could not start the demo.'));

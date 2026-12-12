@@ -4,8 +4,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const dateOnly = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const TASKS = [
-  { title: 'Submit operating systems lab report', description: 'Scheduling algorithms comparison. Include the Gantt charts.', category: 'priority', priority: 'high', due: 1, estimated: 4, done: 2 },
-  { title: 'Fix login redirect bug', description: 'Users land on a blank page after signing in on mobile Safari.', category: 'priority', priority: 'high', due: 2, estimated: 2, done: 0 },
+  { title: 'Submit operating systems lab report', description: 'Scheduling algorithms comparison. Include the Gantt charts.', category: 'priority', priority: 'high', due: 0, estimated: 4, done: 2 },
+  { title: 'Fix login redirect bug', description: 'Users land on a blank page after signing in on mobile Safari.', category: 'priority', priority: 'high', due: -1, estimated: 2, done: 0 },
   { title: 'Revise graph algorithms', description: 'Dijkstra, Bellman-Ford and when each one applies.', category: 'in_progress', priority: 'medium', due: 3, estimated: 5, done: 3 },
   { title: 'Draft the hackathon pitch deck', description: 'Six slides: problem, demo, how it works, what is next.', category: 'in_progress', priority: 'medium', due: 5, estimated: 3, done: 1 },
   { title: 'Read chapter 7 of the database textbook', description: 'Normal forms. Make one page of notes.', category: 'upcoming', priority: 'medium', due: 6, estimated: 2, done: 0 },
@@ -17,13 +17,17 @@ const TASKS = [
 ];
 
 /** Fill a new user's workspace with tasks in every column and a few days of focus sessions. */
-export function seedDemoData(db, userId, now = Date.now()) {
+export function seedDemoData(db, userId, now = Date.now(), today) {
+  // The browser's calendar day can differ from UTC by one day.
+  const utcDay = Date.parse(dateOnly(now));
+  const localDay = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? Date.parse(today) : NaN;
+  const base = Math.abs(localDay - utcDay) <= DAY && dateOnly(localDay) === today ? localDay : utcDay;
   const ids = TASKS.map((task) => {
     const completedAt = task.category === 'completed' ? new Date(now - task.completedAgo * DAY - 3 * 3600 * 1000).toISOString() : null;
     return db.run(
       `INSERT INTO tasks (user_id, title, description, category, due_date, priority_level, estimated_pomodoros, completed_pomodoros, is_completed, completed_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, task.title, task.description, task.category, task.due === null ? null : dateOnly(now + task.due * DAY), task.priority,
+      [userId, task.title, task.description, task.category, task.due === null ? null : dateOnly(base + task.due * DAY), task.priority,
         task.estimated, task.done, completedAt ? 1 : 0, completedAt],
     ).id;
   });

@@ -117,11 +117,11 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
   });
 
   // A throwaway account with sample data, so a visitor can look around without signing up.
-  app.post('/api/auth/demo', authLimit, async (_req, res) => {
+  app.post('/api/auth/demo', authLimit, async (req, res) => {
     const email = `demo-${crypto.randomBytes(6).toString('hex')}@demo.tasktrackr`;
     const hash = await bcrypt.hash(crypto.randomBytes(18).toString('base64url'), 10);
     const { id } = db.run('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)', ['Demo user', email, hash]);
-    seedDemoData(db, id);
+    seedDemoData(db, id, Date.now(), req.body?.today);
     res.status(201).json({ status: 'success', message: 'Demo workspace created', data: { user: { id, name: 'Demo user', email }, token: issueToken(id, secret) } });
   });
 

@@ -12,3 +12,7 @@ The daily header separates today's completed count from progress across the whol
 - Use N to open a task. Move both ways through the dialog with Tab, then press Escape. Check focus restoration.
 - Complete a task, reload, then reopen it. Check its new position in Upcoming.
 - With reduced motion, test card movement, focus changes and reading order at 375, 800 and 1440 CSS pixels.
+
+## History
+
+Use wheat bars on the focus dial’s pine background to compare completed work over seven local calendar days. Select a bar to inspect that date across both views. Keep breaks and incomplete sessions in the log and outside the focus total. Group the log by date, with times and durations aligned for scanning. On phones, the date heads each section and the week stays in view without sideways scrolling.
