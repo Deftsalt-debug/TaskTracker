@@ -24,7 +24,8 @@
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "5.9.3",
-    "oxlint": "1.81.0"
+    "axe-core": "4.13.0",
+    "oxlint": "1.81.0",
+    "typescript": "5.9.3"
   }
 }

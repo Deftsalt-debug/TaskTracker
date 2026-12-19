@@ -153,7 +153,6 @@ kbd {
   line-height: 19px;
   text-align: center;
   display: inline-block;
-  opacity: 0.85;
 }
 [role='alert'] {
   color: #9b3222;

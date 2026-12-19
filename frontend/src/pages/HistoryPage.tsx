@@ -108,6 +108,7 @@ export default function HistoryPage() {
               Completed tasks ({done.length})
             </button>
           </div>
+          <h2 className="sr">{showTasks ? 'Completed tasks' : 'Sessions'}</h2>
           {showTasks ? (
             <>
               {!done.length && !taskError && <p>Move a task to Completed to see it here.</p>}
