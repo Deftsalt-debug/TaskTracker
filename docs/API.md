@@ -1,6 +1,6 @@
 # API reference
 
-Base URL: `/api`. Requests and responses are JSON. Every response has a `status` of `success` or `error`; errors carry a `message`.
+Send JSON to `/api`. The response status is `success` or `error`. Errors include a `message`.
 
 All routes except the three under "Accounts" that create a session need an `Authorization: Bearer <token>` header and return `401` without a valid one.
 
@@ -8,12 +8,12 @@ All routes except the three under "Accounts" that create a session need an `Auth
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| `POST` | `/auth/register` | `name`, `email`, `password` (8–72 characters) | `201` with `data.user` and `data.token` |
+| `POST` | `/auth/register` | `name`, `email`, `password` (minimum 8 characters, maximum 72 UTF-8 bytes) | `201` with `data.user` and `data.token` |
 | `POST` | `/auth/login` | `email`, `password` | `data.user` and `data.token` |
 | `POST` | `/auth/demo` | none | `201` with a new throwaway user, sample data, and a token |
 | `GET` | `/auth/me` | | `data.user` for the token |
 
-These routes share a limit of 20 requests per 15 minutes per address (`429` beyond it).
+The three POST routes share a limit of 20 requests per 15 minutes per address (`429` beyond it).
 
 ## Tasks
 
@@ -26,16 +26,20 @@ A task has `id`, `title`, `description`, `category` (`upcoming`, `in_progress`, 
 | `PUT` | `/tasks/:id` | any editable fields | the updated task in `data` |
 | `DELETE` | `/tasks/:id` | | confirmation |
 
-Setting `category` to `completed` sets `is_completed` and `completed_at`; any other category clears them. A task that belongs to someone else, or does not exist, returns `404`.
+Setting `category` to `completed` sets `is_completed` and `completed_at`. Any other category clears them. A task that belongs to someone else, or does not exist, returns `404`.
 
 ## Focus sessions
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| `POST` | `/pomodoro` | `session_type` (`work`, `short_break`, `long_break`), `duration_minutes` (1–600), `started_at`, optional `ended_at`, `task_id`, `completed`, `notes` | `201` with `session_id`, and `task` when a task's count changed |
-| `GET` | `/pomodoro` | | `data`: the 200 most recent sessions with `task_title` and `task_category`; `count` |
+| `POST` | `/pomodoro` | `session_type` (`work`, `short_break`, `long_break`), `duration_minutes` (1–600), `started_at`, optional `ended_at`, `task_id`, `completed`, `notes`, `client_id` | `201` with `session_id`, and `task` when a task's count changed |
+| `GET` | `/pomodoro` | | `data`: up to 200 sessions from an optional nonnegative `offset`, newest first, with `task_title` and `task_category`, plus `count` and `totals` |
 
 A completed `work` session with a `task_id` adds one to that task's `completed_pomodoros`, raising `estimated_pomodoros` if needed.
+
+Use ordered ISO timestamps including the time zone. Supply a stable per-account `client_id` of 1–100 ASCII letters, digits, dots, underscores, colons or hyphens for safe retries. A replay returns 200 with the original ID. Reusing a key for different session data can return 409. Requests without a key always create a row.
+
+`totals` covers every page. `total` counts all rows. `focus` and `minutes` count completed work sessions and their minutes. `completed` and `all_minutes` also include completed breaks. A skipped session only affects `total`.
 
 ## Other
 

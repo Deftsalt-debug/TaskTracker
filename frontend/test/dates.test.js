@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { daysUntil, describeDue, isSameLocalDay, parseDay } from '../src/lib/dates.js';
+import { daysUntil, describeDue, isSameLocalDay, parseDay } from '../src/lib/dates.ts';
 
 const today = new Date(2026, 10, 10, 15, 30); // Tuesday 10 November 2026, mid-afternoon
 
 test('parseDay reads a calendar day as local midnight', () => {
   const day = parseDay('2026-11-10');
-  assert.deepEqual([day.getFullYear(), day.getMonth(), day.getDate(), day.getHours()], [2026, 10, 10, 0]);
+  assert.deepEqual(
+    [day.getFullYear(), day.getMonth(), day.getDate(), day.getHours()],
+    [2026, 10, 10, 0],
+  );
   assert.equal(parseDay(''), null);
   assert.equal(parseDay(null), null);
   assert.equal(parseDay('next week'), null);
@@ -33,4 +36,10 @@ test('isSameLocalDay compares local calendar days', () => {
   assert.equal(isSameLocalDay(new Date(2026, 10, 10, 0, 5).toISOString(), today), true);
   assert.equal(isSameLocalDay(new Date(2026, 10, 9, 23, 55).toISOString(), today), false);
   assert.equal(isSameLocalDay('not a date', today), false);
+});
+
+test('invalid calendar days are never normalized into later dates', () => {
+  assert.equal(parseDay('2026-02-29'), null);
+  assert.equal(parseDay('2026-01-01-extra'), null);
+  assert.equal(parseDay('2028-02-29').getDate(), 29);
 });

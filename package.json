@@ -7,11 +7,25 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "setup": "npm ci --prefix backend && npm ci --prefix frontend",
+    "setup": "npm ci && npm ci --prefix backend && npm ci --prefix frontend",
     "dev": "node scripts/dev.mjs",
     "build": "npm run build --prefix frontend",
     "start": "npm start --prefix backend",
     "test": "npm test --prefix backend && npm test --prefix frontend",
-    "verify": "npm test && npm run build"
+    "verify": "npm run lint && npm run typecheck && npm test && npm run build",
+    "lint": "oxlint --deny-warnings backend/src backend/test frontend/src frontend/test scripts tests",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "axe-core": "4.13.0",
+    "oxlint": "1.81.0",
+    "typescript": "5.9.3"
   }
 }

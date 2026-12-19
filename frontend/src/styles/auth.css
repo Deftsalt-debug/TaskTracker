@@ -1,0 +1,62 @@
+.entry {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100dvh;
+}
+.signin,
+.poster {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.signin {
+  width: min(390px, 80%);
+  margin: auto;
+  padding: 45px 0;
+}
+.signin .brand {
+  margin-bottom: 65px;
+}
+.signin form {
+  margin: 24px 0 16px;
+}
+.signin a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 650;
+}
+.try {
+  margin-top: 34px;
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+.poster {
+  position: relative;
+  align-items: center;
+  gap: 4vh;
+  background: #1e3c34;
+  padding: 8%;
+  text-align: center;
+  color: #f7f4e8;
+}
+.poster h2 {
+  font-size: clamp(38px, 4.8vw, 82px);
+  line-height: 1.06;
+}
+.poster em {
+  font-style: normal;
+  color: #f6c09a;
+}
+.poster svg {
+  width: min(45vh, 80%);
+  transform: rotate(-12deg);
+}
+.poster p {
+  color: #efefe1;
+  max-width: 345px;
+  font-size: 17px;
+}
