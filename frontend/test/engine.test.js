@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as engine from '../src/timer/engine.js';
+import * as engine from '../src/timer/engine.ts';
 
 const MIN = 60_000;
 const T0 = 1_000_000_000;
@@ -99,4 +99,25 @@ test('formatClock rounds up so the display never shows 00:00 early', () => {
   assert.equal(engine.formatClock(400), '00:01');
   assert.equal(engine.formatClock(0), '00:00');
   assert.equal(engine.formatClock(-5), '00:00');
+});
+
+test('length edits only affect future phases, even after a pause and reload',()=>{
+  const running=engine.start(engine.initialTimer(),T0);
+  const changed=engine.setDurations(running,{work:2});
+  assert.equal(engine.progress(changed,T0+10*MIN),0.4);
+  const paused=engine.restoreTimer(JSON.parse(JSON.stringify(engine.pause(changed,T0+10*MIN))));
+  const resumed=engine.start(paused,T0+30*MIN);
+  const result=engine.finish(resumed,T0+100*MIN);
+  assert.equal(result.session.minutes,25);
+  assert.equal(result.session.endedAt,T0+45*MIN);
+  assert.equal(engine.goToPhase(result.state,'work').remainingMs,2*MIN);
+});
+
+test('corrupted or inverted deadlines do not create phantom sessions',()=>{
+  const running=engine.start(engine.initialTimer(),T0);
+  for(const endsAt of [1,-1,1e20,null,'now']){
+    const restored=engine.restoreTimer({...running,endsAt});
+    assert.equal(restored.status,'idle');
+    assert.equal(engine.finish(restored,T0).session,null);
+  }
 });
