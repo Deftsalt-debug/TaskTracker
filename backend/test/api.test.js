@@ -25,7 +25,7 @@ async function start(t) {
       },
       ...(method !== 'GET' && body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: res.status, json: await res.json() };
+    return { status: res.status, json: await res.json(), retryAfter: res.headers.get('Retry-After') };
   };
   const signUp = async (name) => {
     const res = await call('POST', '/api/auth/register', {
@@ -448,4 +448,20 @@ test('existing SQLite rows survive a repeatable migration', async (t) => {
     assert.equal(row.client_id, null);
     db.close();
   }
+});
+
+test('account routes share a retry window and a rejected demo creates no data', async (t) => {
+  const { call, db } = await start(t);
+  for (let i = 0; i < 20; i++) {
+    const path = i % 2 ? '/api/auth/register' : '/api/auth/login';
+    const response = await call('POST', path, { body: {} });
+    assert.equal(response.status, 400);
+    assert.equal(response.retryAfter, null);
+  }
+  const denied = await call('POST', '/api/auth/demo');
+  assert.equal(denied.status, 429);
+  assert.match(denied.json.message, /Too many attempts/);
+  assert.ok(Number(denied.retryAfter) > 0 && Number(denied.retryAfter) <= 900);
+  assert.equal(db.get('SELECT COUNT(*) AS total FROM users').total, 0);
+  assert.equal((await call('GET', '/health')).status, 200);
 });
