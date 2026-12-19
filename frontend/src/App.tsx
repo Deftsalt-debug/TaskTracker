@@ -1,63 +1,54 @@
-import React, { useEffect, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import { useEffect,useState } from 'react';
+import {BrowserRouter,Route,Routes,Navigate} from 'react-router-dom';
+import {Toaster} from 'react-hot-toast';
+import {getToken,getUser} from './auth';
+import {TaskProvider} from './tasks';
+import {TimerProvider} from './timer/TimerContext';
+import Navbar from './components/layout/Navbar';
+import DashboardFooter from './components/layout/DashboardFooter';
+import AuthPage from './pages/AuthPage';
 import TasksPage from './pages/TasksPage';
 import FocusPage from './pages/FocusPage';
 import HistoryPage from './pages/HistoryPage';
-import AuthPage from './pages/AuthPage';
-import Navbar from './components/layout/Navbar';
-import DashboardFooter from './components/layout/DashboardFooter';
-import { getToken } from './auth';
-import { TimerProvider } from './timer/TimerContext';
 
-function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(getToken()));
-
-  // Signing in or out anywhere (including another tab) updates the routes below.
-  useEffect(() => {
-    const checkAuth = () => setIsAuthenticated(Boolean(getToken()));
-    window.addEventListener('storage', checkAuth);
-    window.addEventListener('authChange', checkAuth);
-    return () => {
-      window.removeEventListener('storage', checkAuth);
-      window.removeEventListener('authChange', checkAuth);
-    };
-  }, []);
-
-  return (
-    <Router>
-      <div className="min-h-screen bg-sageMist flex flex-col">
-        <Toaster position="top-right" toastOptions={{ duration: 2500 }} />
-        <Routes>
-          <Route path="/login" element={isAuthenticated ? <Navigate to="/tasks" replace /> : <AuthPage mode="login" />} />
-          <Route path="/register" element={isAuthenticated ? <Navigate to="/tasks" replace /> : <AuthPage mode="register" />} />
-          <Route
-            path="/*"
-            element={
-              isAuthenticated ? (
-                <TimerProvider>
-                <div className="flex flex-col h-screen">
-                  <Navbar />
-                  <main className="flex-1 min-h-0 flex flex-col">
-                    <Routes>
-                      <Route path="/tasks" element={<div className="flex-1 px-3 sm:px-6 overflow-y-auto"><TasksPage /></div>} />
-                      <Route path="/focus" element={<div className="flex-1 px-3 sm:px-6 overflow-y-auto"><FocusPage /></div>} />
-                      <Route path="/history" element={<div className="flex-1 px-3 sm:px-6 overflow-y-auto"><HistoryPage /></div>} />
-                      <Route path="*" element={<Navigate to="/tasks" replace />} />
-                    </Routes>
-                  </main>
-                  <DashboardFooter />
-                </div>
-                </TimerProvider>
-              ) : (
-                <Navigate to="/login" replace />
-              )
-            }
-          />
-        </Routes>
-      </div>
-    </Router>
-  );
+function account(){
+  const user=getUser(),token=getToken();
+  return user && token ? {user,token} : null;
 }
 
-export default App;
+export default function App(){
+  const [session,setSession]=useState(account);
+  useEffect(()=>{
+    const change=()=>setSession(account());
+    const onStorage=(event:StorageEvent)=>{
+      if(!event.key || event.key==='token' || event.key==='user')change();
+    };
+    window.addEventListener('storage',onStorage);
+    window.addEventListener('authChange',change);
+    return ()=>{
+      window.removeEventListener('storage',onStorage);
+      window.removeEventListener('authChange',change);
+    };
+  },[]);
+  return <BrowserRouter>
+    <Toaster position="bottom-center" toastOptions={{duration:2600}}/>
+    {session ? <TaskProvider key={session.token}>
+      <TimerProvider userId={session.user.id} token={session.token}>
+        <Navbar user={session.user}/>
+        <main className="workspace wrap">
+          <Routes>
+            <Route path="/tasks" element={<TasksPage/>}/>
+            <Route path="/focus" element={<FocusPage/>}/>
+            <Route path="/history" element={<HistoryPage/>}/>
+            <Route path="*" element={<Navigate to="/tasks" replace/>}/>
+          </Routes>
+        </main>
+        <DashboardFooter/>
+      </TimerProvider>
+    </TaskProvider> : <Routes>
+      <Route path="/login" element={<AuthPage key="login" registering={false}/>}/>
+      <Route path="/register" element={<AuthPage key="register" registering/>}/>
+      <Route path="*" element={<Navigate to="/login" replace/>}/>
+    </Routes>}
+  </BrowserRouter>;
+}
