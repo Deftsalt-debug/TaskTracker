@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { FiPlay, FiCheck, FiTrash2, FiCalendar, FiEdit2, FiMove, FiRotateCcw } from 'react-icons/fi';
 import { LANES, lanes, type Lane, type Task } from '../../domain';
+import type { useKeyboardMove } from './useKeyboardMove';
 import { describeDue } from '../../lib/dates';
 
 export interface Actions {
+  keyboard: ReturnType<typeof useKeyboardMove>;
   edit: (task: Task) => void;
   focus: (task: Task) => void;
   move: (task: Task, lane: Lane) => void;
@@ -15,9 +17,11 @@ type Props = { task: Task; actions: Actions; pending: boolean; overlay?: boolean
 export default function TaskCard({ task, actions, pending, overlay = false }: Props) {
   const [confirming, setConfirming] = useState(false);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
-    id: task.id,
+    id: overlay ? 'preview-' + task.id : task.id,
     disabled: overlay || pending,
   });
+  const { keyboard } = actions;
+  const destination = keyboard.selection?.id === task.id ? keyboard.selection.destination : null;
   const done = task.category === 'completed';
   const due = !done && describeDue(task.due_date);
   const { completed_pomodoros: count, estimated_pomodoros: estimate, title } = task;
@@ -49,6 +53,19 @@ export default function TaskCard({ task, actions, pending, overlay = false }: Pr
             ref={setActivatorNodeRef}
             {...attributes}
             {...listeners}
+            id={'grip-' + task.id}
+            aria-describedby="move-instructions"
+            aria-pressed={isDragging || !!destination}
+            disabled={pending}
+            onKeyDown={(event) => {
+              if (!isDragging) keyboard.onKey(event, task);
+            }}
+            onBlur={() => {
+              if (destination) keyboard.cancel();
+            }}
+            onClick={(event) => {
+              if (event.detail === 0 && !isDragging) keyboard.toggle(task);
+            }}
             aria-label={'Drag ' + title}
           >
             <svg viewBox="0 0 12 18" aria-hidden="true">
@@ -62,6 +79,11 @@ export default function TaskCard({ task, actions, pending, overlay = false }: Pr
           </button>
         )}
       </div>
+      {destination && (
+        <p className="move-hint" role="status">
+          Move to <strong>{LANES[destination]}</strong>. Arrows to change, Space to drop, Esc to cancel.
+        </p>
+      )}
       {!done && (
         <>
           {task.description && <p className="description">{task.description}</p>}

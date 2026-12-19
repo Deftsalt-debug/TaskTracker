@@ -3,12 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   DndContext,
   DragOverlay,
-  KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
-  type KeyboardCoordinateGetter,
 } from '@dnd-kit/core';
 import { FiPlus, FiSearch, FiX } from 'react-icons/fi';
 import toast from 'react-hot-toast';
@@ -17,20 +15,9 @@ import { useTasks } from '../../tasks';
 import { useTimer } from '../../timer/TimerContext';
 import api, { errorMessage } from '../../api/axiosInstance';
 import TaskColumn from './TaskColumn';
+import { useKeyboardMove } from './useKeyboardMove';
 import TaskCard, { type Actions } from './TaskCard';
 import TaskModal from './TaskModal';
-
-const coordinates: KeyboardCoordinateGetter = (event, { context, currentCoordinates }) => {
-  const { droppableRects, over, collisionRect } = context;
-  if (!over || !collisionRect || !event.code.startsWith('Arrow')) return;
-  const direction = ['ArrowLeft', 'ArrowUp'].includes(event.code) ? -1 : 1;
-  const next = droppableRects.get(lanes[lanes.indexOf(over.id as Lane) + direction]);
-  if (!next) return;
-  return {
-    x: currentCoordinates.x + next.left - collisionRect.left + (next.width - collisionRect.width) / 2,
-    y: currentCoordinates.y + next.top - collisionRect.top + (next.height - collisionRect.height) / 2,
-  };
-};
 
 export default function TaskBoard() {
   const navigate = useNavigate();
@@ -42,15 +29,14 @@ export default function TaskBoard() {
   const [query, setQuery] = useState('');
   const [lane, setLane] = useState<Lane | 'all'>('all');
   const search = useRef<HTMLInputElement>(null);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: coordinates }),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const keyboard = useKeyboardMove(pending, change);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
         editing ||
         active ||
+        keyboard.selection ||
         event.repeat ||
         event.metaKey ||
         event.ctrlKey ||
@@ -70,7 +56,7 @@ export default function TaskBoard() {
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [editing, active, lane]);
+  }, [editing, active, keyboard.selection, lane]);
   const needle = query.toLowerCase().trim();
   const visible = tasks.filter(
     (task) =>
@@ -105,6 +91,7 @@ export default function TaskBoard() {
   }
 
   const actions: Actions = {
+    keyboard,
     edit: setEditing,
     move: change,
     remove: (task) => change(task),
@@ -184,10 +171,16 @@ export default function TaskBoard() {
           {visible.length} of {tasks.length} tasks
         </p>
       )}
+      <span className="sr" id="move-instructions">
+        Press Space or Enter to pick up. Arrows select a column. Space or Enter drops. Escape cancels.
+      </span>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        onDragStart={(event) => setActive(tasks.find((t) => t.id === event.active.id) ?? null)}
+        onDragStart={(event) => {
+          keyboard.cancel();
+          setActive(tasks.find((t) => t.id === event.active.id) ?? null);
+        }}
         onDragCancel={() => setActive(null)}
         onDragEnd={({ over }) => {
           if (over && active && lanes.includes(over.id as Lane)) void change(active, over.id as Lane);

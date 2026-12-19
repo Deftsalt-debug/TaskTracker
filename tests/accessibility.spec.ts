@@ -35,6 +35,12 @@ for (const width of [375, 1280]) {
     await demo.click();
     await expect(page.getByRole('article').first()).toBeVisible();
     await inspect('board');
+    const grip = page.getByRole('button', { name: /^Drag / }).first();
+    await grip.press('Space');
+    await page.keyboard.press('ArrowRight');
+    await expect(grip).toHaveAttribute('aria-pressed', 'true');
+    await inspect('keyboard move');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /New task/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await inspect('editor');

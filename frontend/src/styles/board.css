@@ -163,6 +163,13 @@
   cursor: grab;
   touch-action: none;
 }
+.move-hint {
+  padding: 8px;
+  margin-block: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+}
 .grip svg {
   width: 12px;
   fill: #a5aaa0;

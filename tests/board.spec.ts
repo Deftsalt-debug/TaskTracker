@@ -202,3 +202,46 @@ test('an interrupted pointer move rolls back and the next drop can succeed', asy
   await page.reload();
   await expect(card.getByRole('combobox')).toHaveValue('in_progress');
 });
+
+test('rapid keyboard moves cancel cleanly and return focus after a failed and successful save', async ({
+  page,
+}) => {
+  await enter(page);
+  const grip = page.getByRole('button', { name: 'Drag ' + title });
+  const upcoming = page.getByRole('region', { name: 'Upcoming' });
+  const card = page.getByRole('article', { name: title });
+  const place = card.getByRole('combobox');
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await grip.focus();
+  await press('Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown');
+  await expect(card.getByRole('status')).toContainText('Move to In progress');
+  await press('ArrowUp', 'Escape');
+  await expect(grip).toHaveAttribute('aria-pressed', 'false');
+  await expect(place).toHaveValue('priority');
+  await press('Enter', 'ArrowRight', 'Tab');
+  await expect(upcoming).not.toHaveClass(/over/);
+  await expect(place).toHaveValue('priority');
+
+  await page.route('**/api/tasks/*', (route) => route.abort(), { times: 1 });
+  await grip.focus();
+  await press('Enter', 'ArrowRight', 'Enter');
+  await expect(page.getByText(/Cannot reach the server/)).toBeVisible();
+  await expect(place).toHaveValue('priority');
+  await expect(grip).toBeFocused();
+  await press('Space', 'ArrowRight', 'Space');
+  await expect(place).toHaveValue('upcoming');
+  await expect(card).toHaveAttribute('aria-busy', 'false');
+  await expect(grip).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 800 });
+  const filters = page.getByRole('group', { name: 'Filter by column' });
+  const filter = filters.getByText('Upcoming');
+  await filter.click();
+  await grip.focus();
+  await press('Space', 'ArrowRight', 'Space');
+  await expect(card).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  await filters.getByText('In progress').click();
+  await expect(place).toHaveValue('in_progress');
+});

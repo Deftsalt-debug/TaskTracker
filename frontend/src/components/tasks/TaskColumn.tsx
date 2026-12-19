@@ -13,10 +13,11 @@ type Props = {
 };
 export default function TaskColumn({ lane, tasks, filtered, add, actions, pending }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: lane });
+  const target = isOver || actions.keyboard.selection?.destination === lane;
   return (
     <section
       ref={setNodeRef}
-      className={'lane ' + lane + (isOver ? ' over' : '')}
+      className={'lane ' + lane + (target ? ' over' : '')}
       aria-labelledby={'lane-' + lane}
     >
       <header>
