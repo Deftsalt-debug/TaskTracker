@@ -23,11 +23,14 @@ export function resolveSecret(env = process.env) {
 }
 
 /** @param {string} payload @param {string} secret */
-const sign = (payload, secret) => crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+const sign = (payload, secret) =>
+  crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 
 /** @param {number} userId @param {string} secret */
 export function issueToken(userId, secret, now = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: now + TOKEN_LIFETIME_MS })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: now + TOKEN_LIFETIME_MS })).toString(
+    'base64url',
+  );
   return `${payload}.${sign(payload, secret)}`;
 }
 
@@ -83,7 +86,9 @@ export function rateLimit({ max = 20, windowMs = 15 * 60 * 1000 } = {}) {
     entry.count += 1;
     if (entry.count > max) {
       res.set('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
-      return res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in a few minutes.' });
+      return res
+        .status(429)
+        .json({ status: 'error', message: 'Too many attempts. Try again in a few minutes.' });
     }
     next();
   };

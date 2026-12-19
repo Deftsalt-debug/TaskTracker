@@ -60,7 +60,12 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_task_id ON pomodoro_sessions(task_id);
 `;
 
-export const DEFAULT_DB_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'tasktrackr.db');
+export const DEFAULT_DB_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'data',
+  'tasktrackr.db',
+);
 
 /**
  * Open (and if needed create) a database.
@@ -77,7 +82,7 @@ export function openDatabase(file = process.env.DATABASE_PATH || DEFAULT_DB_PATH
   function transaction(work) {
     sqlite.exec('BEGIN IMMEDIATE');
     try {
-      const value=work();
+      const value = work();
       sqlite.exec('COMMIT');
       return value;
     } catch (error) {
@@ -88,11 +93,13 @@ export function openDatabase(file = process.env.DATABASE_PATH || DEFAULT_DB_PATH
   transaction(() => {
     sqlite.exec(SCHEMA);
     // Existing databases keep their original rows. Null keys allow legacy writers.
-    const columns = sqlite.prepare("PRAGMA table_info(pomodoro_sessions)").all();
-    if (!columns.some(column => column.name === 'client_id')) {
+    const columns = sqlite.prepare('PRAGMA table_info(pomodoro_sessions)').all();
+    if (!columns.some((column) => column.name === 'client_id')) {
       sqlite.exec('ALTER TABLE pomodoro_sessions ADD COLUMN client_id TEXT');
     }
-    sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS session_request ON pomodoro_sessions(user_id,client_id)');
+    sqlite.exec(
+      'CREATE UNIQUE INDEX IF NOT EXISTS session_request ON pomodoro_sessions(user_id,client_id)',
+    );
   });
 
   return {

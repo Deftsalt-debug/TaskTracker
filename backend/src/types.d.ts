@@ -14,6 +14,8 @@ export type Edit = {
 export type Credentials = { id: number; name: string; email: string; password_hash: string };
 declare global {
   namespace Express {
-    interface Request { userId: number }
+    interface Request {
+      userId: number;
+    }
   }
 }
