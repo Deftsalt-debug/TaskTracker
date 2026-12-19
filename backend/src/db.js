@@ -10,9 +10,6 @@ import { fileURLToPath } from 'node:url';
  */
 
 const SCHEMA = `
-  PRAGMA foreign_keys = ON;
-  PRAGMA busy_timeout = 5000;
-
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -74,6 +71,8 @@ export const DEFAULT_DB_PATH = path.join(
 export function openDatabase(file = process.env.DATABASE_PATH || DEFAULT_DB_PATH) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const sqlite = new DatabaseSync(file);
+  // SQLite ignores foreign_keys changes inside a transaction.
+  sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   /**
    * @template T
    * @param {() => T} work Synchronous writes only.
