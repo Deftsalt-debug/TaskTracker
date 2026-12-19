@@ -17,3 +17,9 @@ At `10f3ef7`, the React/Vite board used Express, signed bearer sessions and Node
 4. Test API behavior, timer recovery, keyboard navigation, narrow viewports, CRUD and failed saves. Run lint, types, tests, production build and browser flows on every branch. Keep the original workshop as historical material and refresh the product screenshots.
 
 Signed tokens still live in browser storage, readable by scripts on the origin. Use a trusted origin and a persistent production secret. A real deployment, its data retention policy and a change to cookie authentication need separate review. The demo creates an isolated account in the selected database.
+
+## Result
+
+Kept task editing, four columns, drag and drop, shortcuts, search, custom lengths, break cycles, demo sign-in, history and workshop files. The API now binds to loopback by default. Set `HOST` explicitly for other interfaces. Older clients should send zoned ISO timestamps. Timer and history recovery tolerate damaged cached values and legacy dates.
+
+Local verification on Node 24 passed 17 API and 16 frontend tests, lint, strict types and the Vite build. Six Chromium scenarios passed twice on a clean install and again after stylesheet organization and migration setup changes. Tests cover failed moves, preserving an unsaved draft, account changes, retry across tabs and phone-width navigation. The production entry script fell from 446.94 to 408.20 kB before compression. The rebuild also serves two local font files. No physical-device or live deployment test was performed.
