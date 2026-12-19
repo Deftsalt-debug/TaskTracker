@@ -15,7 +15,7 @@ npm run dev
 
 Open [localhost:5173](http://localhost:5173). **Open demo workspace** creates a separate account with sample data in the same database. Demo rows persist. Use `DATABASE_PATH=:memory: npm run dev` for a disposable run.
 
-Press **N** to create a task or **/** to search. Drag by the dotted handle, use Space and the arrow keys on it, or choose a column from the move control. **Focus** selects a task. On the [timer](docs/screenshots/focus.jpg), Space starts or pauses a session. The fourth completed focus session earns a long break.
+Press **N** to create a task or **/** to search. Drag by the dotted handle or choose a column from the move control. With the handle focused, press **Space**, use the arrows to select a column, then **Space** to drop or **Esc** to cancel. **Focus** selects a task. On the [timer](docs/screenshots/focus.jpg), Space starts or pauses a session. The fourth completed focus session earns a long break.
 
 The timer follows its deadline across tabs and reloads. Length edits apply to the next phase. Session saves retry on reconnect, page load or **Retry now**. [History](docs/screenshots/history.jpg) separates completed focus minutes from breaks and skips. A deleted task leaves its session history intact.
 
@@ -33,6 +33,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Verification runs lint, strict TypeScript checks, API and timer tests, then the production build. Playwright exercises the built app with an in-memory database. CI runs verification on Node 22 and 24 and browser tests on 24.
+Verification runs lint, strict TypeScript checks, API and timer tests, then the production build. Playwright checks the built app and accessibility with an in-memory database. Start a fresh server for each full pass to stay within the account rate limit. CI runs verification on Node 22 and 24 and browser tests on 24.
 
 [API](docs/API.md) · [Audit and upgrade notes](AUDIT.md) · [Original React workshop](docs/workshop/WORKSHOP.md)
