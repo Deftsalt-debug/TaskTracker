@@ -22,14 +22,17 @@ export function resolveSecret(env = process.env) {
   return crypto.randomBytes(32).toString('hex');
 }
 
+/** @param {string} payload @param {string} secret */
 const sign = (payload, secret) => crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 
+/** @param {number} userId @param {string} secret */
 export function issueToken(userId, secret, now = Date.now()) {
   const payload = Buffer.from(JSON.stringify({ uid: userId, exp: now + TOKEN_LIFETIME_MS })).toString('base64url');
   return `${payload}.${sign(payload, secret)}`;
 }
 
 /** The user id a token was issued for, or null if it is malformed, forged or expired. */
+/** @param {unknown} token @param {string} secret @returns {number|null} */
 export function verifyToken(token, secret, now = Date.now()) {
   if (typeof token !== 'string') return null;
   const [payload, signature, extra] = token.split('.');
@@ -48,6 +51,7 @@ export function verifyToken(token, secret, now = Date.now()) {
 }
 
 /** Express middleware: reject the request unless it carries a valid token; sets req.userId. */
+/** @param {string} secret @returns {import("express").RequestHandler} */
 export function requireAuth(secret) {
   return (req, res, next) => {
     const header = req.get('authorization') || '';
@@ -64,6 +68,7 @@ export function requireAuth(secret) {
  * A small in-memory limiter for the sign-in routes, so a password cannot be
  * guessed at machine speed. Counts attempts per client address in a window.
  */
+/** @returns {import("express").RequestHandler} */
 export function rateLimit({ max = 20, windowMs = 15 * 60 * 1000 } = {}) {
   const hits = new Map();
   return (req, res, next) => {

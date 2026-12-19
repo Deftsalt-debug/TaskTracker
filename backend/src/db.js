@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const SCHEMA = `
   PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
 
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +55,7 @@ const SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks(user_id);
+  CREATE INDEX IF NOT EXISTS idx_user_session_time ON pomodoro_sessions(user_id, started_at DESC, id DESC);
   CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_user_id ON pomodoro_sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_task_id ON pomodoro_sessions(task_id);
 `;
@@ -67,19 +69,44 @@ export const DEFAULT_DB_PATH = path.join(path.dirname(fileURLToPath(import.meta.
 export function openDatabase(file = process.env.DATABASE_PATH || DEFAULT_DB_PATH) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const sqlite = new DatabaseSync(file);
-  sqlite.exec(SCHEMA);
+  /**
+   * @template T
+   * @param {() => T} work Synchronous writes only.
+   * @returns {T}
+   */
+  function transaction(work) {
+    sqlite.exec('BEGIN IMMEDIATE');
+    try {
+      const value=work();
+      sqlite.exec('COMMIT');
+      return value;
+    } catch (error) {
+      sqlite.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  transaction(() => {
+    sqlite.exec(SCHEMA);
+    // Existing databases keep their original rows. Null keys allow legacy writers.
+    const columns = sqlite.prepare("PRAGMA table_info(pomodoro_sessions)").all();
+    if (!columns.some(column => column.name === 'client_id')) {
+      sqlite.exec('ALTER TABLE pomodoro_sessions ADD COLUMN client_id TEXT');
+    }
+    sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS session_request ON pomodoro_sessions(user_id,client_id)');
+  });
 
   return {
-    /** Run a statement that changes rows; returns the new row id and the number of rows changed. */
+    transaction,
+    /** @param {string} sql @param {import('./types').Params} [params] */
     run(sql, params = []) {
       const result = sqlite.prepare(sql).run(...params);
       return { id: Number(result.lastInsertRowid), changes: Number(result.changes) };
     },
-    /** First matching row, or undefined. */
+    /** @param {string} sql @param {import('./types').Params} [params] */
     get(sql, params = []) {
       return sqlite.prepare(sql).get(...params);
     },
-    /** Every matching row. */
+    /** @param {string} sql @param {import('./types').Params} [params] */
     all(sql, params = []) {
       return sqlite.prepare(sql).all(...params);
     },

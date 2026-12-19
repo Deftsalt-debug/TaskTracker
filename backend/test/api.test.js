@@ -9,7 +9,7 @@ const SECRET = 'test-secret-test-secret-test-secret-1234';
 /** Start the API on a free port against a fresh in-memory database. */
 async function start(t) {
   const db = openDatabase(':memory:');
-  const server = createApp({ db, secret: SECRET, quiet: true }).listen(0);
+  const server = createApp({ db, secret: SECRET, quiet: true }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   t.after(() => { server.close(); db.close(); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -17,7 +17,7 @@ async function start(t) {
     const res = await fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...((method !== "GET" && body !== undefined) ? { body: JSON.stringify(body) } : {}),
     });
     return { status: res.status, json: await res.json() };
   };
@@ -26,7 +26,7 @@ async function start(t) {
     assert.equal(res.status, 201);
     return res.json.data;
   };
-  return { call, signUp };
+  return { call, signUp, db };
 }
 
 test('tokens: round trip, tamper, expiry, wrong secret', () => {
@@ -183,4 +183,95 @@ test('a finished focus session counts towards its task; breaks and skipped sessi
   assert.equal((await call('POST', '/api/pomodoro', { token, body: { ...base, session_type: 'work', completed: false } })).json.task, null);
   assert.equal((await call('POST', '/api/pomodoro', { token, body: { ...base, session_type: 'short_break' } })).json.task, null);
   assert.equal((await call('GET', '/api/tasks', { token })).json.data[0].completed_pomodoros, 2);
+});
+
+test('dates must exist and numeric fields reject coercion', () => {
+  for (const due_date of ['2026-02-29', '2026-04-31', '2026-13-12', ['2026-03-01']]) {
+    assert.match(readTaskFields({ due_date }, { requireTitle: false }).error, /Due date/);
+  }
+  for (const value of [null, false, '', [], 1.5, '1e1']) {
+    assert.ok(readTaskFields({ estimated_pomodoros: value }, { requireTitle: false }).error);
+  }
+  assert.equal(readTaskFields({ due_date:'2028-02-29' }, {requireTitle:false}).values.due_date,'2028-02-29');
+});
+
+test('concurrent registration returns one account and a conflict', async (t) => {
+  const {call}=await start(t);
+  const create=()=>call('POST','/api/auth/register',{body:{name:'Jaya',email:'jaya@example.com',password:'correct-horse'}});
+  const results=await Promise.all([create(),create()]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+});
+
+test('repeat saves credit a task once and scope keys to an account',async(t)=>{
+  const {call,signUp}=await start(t);
+  const {token}=await signUp('ravi');
+  const task=(await call('POST','/api/tasks',{token,body:{title:'Session test',category:'completed'}})).json.data;
+  const edited=(await call('PUT','/api/tasks/'+task.id,{token,body:{title:'Revised',category:'completed'}})).json.data;
+  assert.equal(edited.completed_at,task.completed_at);
+  const body={client_id:'work-123',task_id:task.id,duration_minutes:25,session_type:'work',started_at:'2026-01-01T12:00:00+05:30'};
+  const save=()=>call('POST','/api/pomodoro',{token,body});
+  const results=await Promise.all([save(),save()]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,201]);
+  assert.equal(results[0].json.session_id,results[1].json.session_id);
+  assert.equal(results[1].json.task.completed_pomodoros,1);
+  assert.equal((await call('POST','/api/pomodoro',{token,body:{...body,duration_minutes:26}})).status,409);
+  assert.equal((await call('GET','/api/pomodoro',{token})).json.count,1);
+  const other=await signUp('jo');
+  assert.equal((await call('POST','/api/pomodoro',{token:other.token,body:{...body,task_id:null}})).status,201);
+});
+
+test('an interrupted transaction does not leave a history row',async(t)=>{
+  const {call,signUp,db}=await start(t);
+  const {token}=await signUp('ravi');
+  const task=(await call('POST','/api/tasks',{token,body:{title:'Transaction'}})).json.data;
+  db.run("CREATE TRIGGER fail_credit BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT, 'fixture'); END");
+  const body={task_id:task.id,duration_minutes:25,session_type:'work',started_at:new Date().toISOString()};
+  assert.equal((await call('POST','/api/pomodoro',{token,body})).status,500);
+  assert.equal((await call('GET','/api/pomodoro',{token})).json.count,0);
+});
+
+test('history totals cover every page and distinguish breaks and skips',async(t)=>{
+  const {call,signUp,db}=await start(t);
+  const {token,user}=await signUp('mina');
+  for(let i=0;i<202;i++){
+    db.run('INSERT INTO pomodoro_sessions (user_id,session_type,duration_minutes,started_at,completed) VALUES (?,?,25,?,?)',
+      [user.id,i===0?'short_break':'work','2026-01-01T10:00:00Z',i===1?0:1]);
+  }
+  const page=(await call('GET','/api/pomodoro',{token})).json;
+  assert.deepEqual(page.totals,{focus:200,minutes:5000,total:202,completed:201,all_minutes:5025});
+  assert.equal(page.count,200);
+  const tail=(await call('GET','/api/pomodoro?offset=200',{token})).json;
+  assert.deepEqual(tail.data.map(s=>s.id),[2,1]);
+  assert.equal((await call('GET','/api/pomodoro?offset=-1',{token})).status,400);
+});
+
+test('malformed session input cannot record time',async(t)=>{
+  const {call,signUp}=await start(t);
+  const {token}=await signUp('ani');
+  const valid={duration_minutes:10,session_type:'work',started_at:'2026-05-12T12:00:00Z'};
+  for(const patch of [{completed:'false'},{ended_at:'2026-05-11T12:00:00Z'},{client_id:[]},{duration_minutes:true},{started_at:'2026-02-30T01:00:00Z'}]){
+    assert.equal((await call('POST','/api/pomodoro',{token,body:{...valid,...patch}})).status,400);
+  }
+  assert.equal((await call('GET','/api/pomodoro',{token})).json.count,0);
+});
+
+test('existing SQLite rows survive a repeatable migration',async(t)=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {mkdtempSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const folder=mkdtempSync(join(tmpdir(),'tasktrackr-test-'));
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  const file=join(folder,'old.sqlite');
+  const previous=new DatabaseSync(file);
+  previous.exec(`CREATE TABLE pomodoro_sessions(id INTEGER PRIMARY KEY,user_id INTEGER,task_id INTEGER,started_at TEXT);
+    INSERT INTO pomodoro_sessions VALUES (1,9,NULL,'2026-03-01T11:00:00Z');`);
+  previous.close();
+  for (let i=0; i<2; i++){
+    const db=openDatabase(file);
+    const row=db.get('SELECT user_id, client_id FROM pomodoro_sessions WHERE id = 1');
+    assert.equal(row.user_id,9);
+    assert.equal(row.client_id,null);
+    db.close();
+  }
 });

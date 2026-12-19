@@ -1,6 +1,7 @@
 /* Sample content for the demo workspace: a believable week of student work. */
 
 const DAY = 24 * 60 * 60 * 1000;
+/** @param {number} ms */
 const dateOnly = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const TASKS = [
@@ -17,9 +18,10 @@ const TASKS = [
 ];
 
 /** Fill a new user's workspace with tasks in every column and a few days of focus sessions. */
+/** @param {import("./types").Database} db @param {number} userId */
 export function seedDemoData(db, userId, now = Date.now()) {
   const ids = TASKS.map((task) => {
-    const completedAt = task.category === 'completed' ? new Date(now - task.completedAgo * DAY - 3 * 3600 * 1000).toISOString() : null;
+    const completedAt = task.category === 'completed' ? new Date(now - (task.completedAgo ?? 0) * DAY - 3 * 3600 * 1000).toISOString() : null;
     return db.run(
       `INSERT INTO tasks (user_id, title, description, category, due_date, priority_level, estimated_pomodoros, completed_pomodoros, is_completed, completed_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
