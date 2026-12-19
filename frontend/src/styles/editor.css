@@ -1,0 +1,45 @@
+dialog {
+  width: min(500px, 94vw);
+  border: none;
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  max-height: 94dvh;
+}
+dialog::backdrop {
+  background: #081f1d68;
+  backdrop-filter: blur(3px);
+}
+dialog form,
+.signin form {
+  display: grid;
+  gap: 18px;
+}
+dialog form {
+  padding: 26px;
+}
+dialog[open] {
+  animation: appear 0.16s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+dialog header {
+  justify-content: space-between;
+}
+dialog footer {
+  justify-content: flex-end;
+  gap: 12px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}

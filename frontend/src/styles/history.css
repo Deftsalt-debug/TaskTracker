@@ -1,0 +1,64 @@
+.history {
+  max-width: 960px;
+  margin: auto;
+}
+.totals {
+  border-block: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+  margin: 24px auto 32px;
+  padding: 26px 0;
+}
+.totals dt,
+.history-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.totals dd {
+  font-size: clamp(22px, 3vw, 34px);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.history-toggle {
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--line);
+  gap: 24px;
+}
+.history-toggle button {
+  padding-inline: 0;
+  border-radius: 0;
+}
+.history-toggle button[aria-pressed='true'] {
+  color: var(--accent);
+  box-shadow: 0 2px currentColor;
+}
+.history-note,
+.history-toggle + p {
+  padding-top: 21px;
+}
+.entry-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 18px 0;
+  overflow-wrap: anywhere;
+}
+.entry-row svg {
+  color: var(--accent);
+  width: 19px;
+  height: 19px;
+}
+.entry-row p {
+  margin-block: 5px;
+}
+.entry-row time {
+  font-size: 14px;
+  color: var(--muted);
+}
+.history > .secondary {
+  margin-top: 14px;
+}

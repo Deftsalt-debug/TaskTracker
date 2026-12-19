@@ -1,0 +1,137 @@
+.timer-layout {
+  width: min(900px, 100%);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: center;
+  gap: 6vw;
+}
+.clock-panel {
+  text-align: center;
+}
+.modes,
+.controls,
+.history-toggle {
+  justify-content: center;
+  gap: 8px;
+}
+.modes button,
+.history-toggle button,
+.lane-filters button {
+  padding: 11px 14px;
+  min-height: 44px;
+  border-radius: 7px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.modes [aria-pressed='true'],
+.lane-filters [aria-pressed='true'] {
+  color: white;
+  background: var(--ink);
+}
+.clock {
+  position: relative;
+  color: var(--accent);
+  width: min(100%, 49vh, 440px);
+  margin: 22px auto;
+}
+.clock:not(.work) {
+  color: #35755f;
+}
+.face {
+  width: 100%;
+  display: block;
+}
+.clock-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+.clock-content strong {
+  font-size: clamp(50px, 6vw, 83px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.06em;
+  line-height: 1.1;
+}
+.clock-content p {
+  max-width: 60%;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.controls {
+  gap: 24px;
+}
+.controls button {
+  min-height: 50px;
+  min-width: 48px;
+}
+.controls .primary {
+  min-width: 150px;
+  font-size: 18px;
+}
+.keyhint {
+  margin-top: 17px;
+  font-size: 13px;
+}
+.focus-detail {
+  min-width: 0;
+}
+.focus-detail select {
+  margin: 14px 0;
+}
+.focus-detail p {
+  font-size: 14px;
+}
+.cycle {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 20px 0;
+  border-block: 1px solid var(--line);
+}
+.cycle i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 5px;
+  border: 1px solid var(--accent);
+  margin-right: 4px;
+}
+.cycle .filled {
+  background: var(--accent);
+}
+.cycle span {
+  color: var(--muted);
+  margin-left: auto;
+}
+.lengths {
+  min-height: 48px;
+  font-weight: 600;
+  margin-top: 5px;
+}
+fieldset {
+  border: 0;
+  display: grid;
+  padding: 8px 0 0;
+  gap: 9px;
+}
+legend {
+  color: var(--muted);
+  font-size: 13px;
+}
+fieldset label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+fieldset input {
+  width: 85px;
+}
