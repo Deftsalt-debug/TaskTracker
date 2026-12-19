@@ -90,7 +90,7 @@ export default function TaskBoard(){
       </div>
       <button className="primary" onClick={create}><FiPlus/> New task <kbd>N</kbd></button>
     </header>
-    <div className="lane-filters" aria-label="Filter by column">
+    <div className={'lane-filters'+(lane==='all'?'':' filtered')} role="group" aria-label="Filter by column">
       <button aria-pressed={lane==='all'} onClick={()=>setLane('all')}>All</button>
       {lanes.map(k=><button key={k} aria-pressed={lane===k} onClick={()=>setLane(k)}>{LANES[k]}</button>)}
     </div>

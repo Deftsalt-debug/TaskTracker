@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useLayoutEffect,useRef,useState,type FormEvent} from 'react';
 import {FiX} from 'react-icons/fi';
 import {LANES,lanes,type TaskDraft,type Task} from '../../domain';
 import api,{errorMessage} from '../../api/axiosInstance';
@@ -9,7 +9,7 @@ export default function TaskModal({task,onClose,onSave}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const dialog=ref.current!;
     dialog.showModal();
     dialog.querySelector('input')?.focus();

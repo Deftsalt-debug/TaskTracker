@@ -65,6 +65,7 @@ nav a.active:after{content:'';position:absolute;width:100%;height:3px;border-rad
 .search>kbd{right:14px;border-color:#c6cbc2}
 .search>button{right:5px}
 .lane-filters{display:none}
+.lane-filters.filtered{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap}
 .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(14px,1.4vw,26px);align-items:stretch}
 .board.single{grid-template-columns:minmax(0,1fr);max-width:700px;margin:auto}
 .lane{--tone:#ad4532;min-width:0;border-radius:0 0 12px 12px;transition:background .18s}
