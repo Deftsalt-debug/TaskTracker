@@ -122,7 +122,9 @@ test('a timer resumes after refresh and a failed completion sync credits one ses
   await expect(page.getByRole('article')).toHaveCount(3);
 });
 
-test('signing out updates other tabs and a different account gets a fresh timer', async ({ page }) => {
+test('signing out updates other tabs and a different account gets a fresh timer', async ({
+  page,
+}) => {
   await enter(page);
   const other = await page.context().newPage();
   await other.goto('/focus');
@@ -198,7 +200,10 @@ test('an interrupted pointer move rolls back and the next drop can succeed', asy
   await expect(page.getByText(/Cannot reach the server/)).toBeVisible();
   await expect(card.getByRole('combobox')).toHaveValue('priority');
   await move();
-  await expect(destination.getByRole('article', { name: title })).toHaveAttribute('aria-busy', 'false');
+  await expect(destination.getByRole('article', { name: title })).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
   await page.reload();
   await expect(card.getByRole('combobox')).toHaveValue('in_progress');
 });
@@ -244,4 +249,57 @@ test('rapid keyboard moves cancel cleanly and return focus after a failed and su
   await expect(filter).toBeFocused();
   await filters.getByText('In progress').click();
   await expect(place).toHaveValue('in_progress');
+});
+
+test('agenda follows changed dates, returns from Focus and recovers from a failed completion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await enter(page);
+  await page.getByRole('button', { name: 'Agenda' }).click();
+  await expect(page).toHaveURL(/\?view=agenda$/);
+  await page.reload();
+  const row = page.getByRole('article', { name: title });
+  await expect(row).toBeVisible();
+  const days = await page
+    .locator('time[datetime]')
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('datetime')));
+  expect(days.length).toBeGreaterThan(1);
+  expect(days).toEqual([...days].sort());
+  await page.getByRole('searchbox').fill('Scheduling algorithms');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  expect(new URL(page.url()).search).toBe('?view=agenda');
+  await row.getByRole('button', { name: 'Edit ' + title }).click();
+  await page.getByLabel('Due date').fill('2005-01-06');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('article').first()).toHaveAccessibleName(title);
+  await expect(page.getByText('Overdue').first()).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Edit ' + title })).toBeFocused();
+  await fits(page);
+  await row.getByRole('button', { name: 'Focus' }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(page.getByText('2 of 4 sessions')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Agenda' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.route(
+    '**/api/tasks/*',
+    (route) => route.fulfill({ status: 503, json: { message: 'Unable to finish task' } }),
+    { times: 1 },
+  );
+  const complete = row.getByRole('button', { name: 'Complete ' + title });
+  await complete.click();
+  await expect(page.getByText('Unable to finish task')).toBeVisible();
+  await expect(complete).toBeEnabled();
+  await complete.press('Space');
+  await expect(page.getByText('Task completed')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Complete / }).first()).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Board', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Completed' }).getByText(title)).toBeVisible();
 });

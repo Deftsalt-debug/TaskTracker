@@ -1,6 +1,6 @@
 # TaskTrackr
 
-Plan work on a four-column board and log focus time against a task. The React app and Express API run locally with Node’s built-in SQLite.
+Plan work on a four-column board or by due date and log focus time against a task. The React app and Express API run locally with Node’s built-in SQLite.
 
 ![TaskTrackr board with demo tasks in Priority, Upcoming, In progress and Completed](docs/screenshots/board.jpg)
 
@@ -14,6 +14,8 @@ npm run dev
 ```
 
 Open [localhost:5173](http://localhost:5173). **Open demo workspace** creates a separate account with sample data in the same database. Demo rows persist. Use `DATABASE_PATH=:memory: npm run dev` for a disposable run.
+
+Open [Agenda](docs/screenshots/agenda.jpg) to see open tasks in due-date order. Tasks due on the same day appear by priority with a shared estimate of remaining focus sessions. Undated work comes last. Select a title to edit its date, check it off to complete it or choose **Focus**. Use **Board** to reopen completed tasks. The Agenda address keeps your view on reload and leaves search text out of the URL.
 
 Press **N** to create a task or **/** to search. Drag by the dotted handle or choose a column from the move control. With the handle focused, press **Space**, use the arrows to select a column, then **Space** to drop or **Esc** to cancel. **Focus** selects a task. On the [timer](docs/screenshots/focus.jpg), Space starts or pauses a session. The fourth completed focus session earns a long break.
 

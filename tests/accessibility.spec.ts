@@ -25,7 +25,10 @@ for (const width of [375, 1280]) {
             values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
           },
         });
-        return result.violations.map((v) => ({ rule: v.id, targets: v.nodes.map((n) => n.target) }));
+        return result.violations.map((v) => ({
+          rule: v.id,
+          targets: v.nodes.map((n) => n.target),
+        }));
       });
       expect.soft(issues, name).toEqual([]);
     }
@@ -35,6 +38,14 @@ for (const width of [375, 1280]) {
     await demo.click();
     await expect(page.getByRole('article').first()).toBeVisible();
     await inspect('board');
+    await page.getByRole('button', { name: 'Agenda' }).click();
+    await expect(page.getByRole('article').first()).toBeVisible();
+    await inspect('agenda');
+    await page.getByRole('searchbox').fill('no matching task');
+    await expect(page.getByText('No open tasks match')).toBeVisible();
+    await inspect('empty agenda');
+    await page.getByText('Clear search', { exact: true }).click();
+    await page.getByRole('button', { name: 'Board', exact: true }).click();
     const grip = page.getByRole('button', { name: /^Drag / }).first();
     await grip.press('Space');
     await page.keyboard.press('ArrowRight');

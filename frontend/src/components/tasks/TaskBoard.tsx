@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   DndContext,
   DragOverlay,
@@ -8,12 +8,13 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { FiPlus, FiSearch, FiX } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiX, FiCalendar, FiColumns } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { LANES, lanes, type Task, type TaskDraft, type Lane } from '../../domain';
 import { useTasks } from '../../tasks';
 import { useTimer } from '../../timer/TimerContext';
 import api, { errorMessage } from '../../api/axiosInstance';
+import Agenda, { useToday } from './Agenda';
 import TaskColumn from './TaskColumn';
 import { useKeyboardMove } from './useKeyboardMove';
 import TaskCard, { type Actions } from './TaskCard';
@@ -21,6 +22,9 @@ import TaskModal from './TaskModal';
 
 export default function TaskBoard() {
   const navigate = useNavigate();
+  const today = useToday();
+  const [parameters, setParameters] = useSearchParams();
+  const scheduled = parameters.get('view') === 'agenda';
   const { tasks, upsert, remove } = useTasks();
   const { selectTask, timer } = useTimer();
   const [active, setActive] = useState<Task | null>(null);
@@ -29,6 +33,14 @@ export default function TaskBoard() {
   const [query, setQuery] = useState('');
   const [lane, setLane] = useState<Lane | 'all'>('all');
   const search = useRef<HTMLInputElement>(null);
+  const savedAgendaTask = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (editing || savedAgendaTask.current === null) return;
+    const editButton = document.getElementById('agenda-edit-' + savedAgendaTask.current);
+    savedAgendaTask.current = null;
+    // A due date change can remount the row in a different group.
+    if (document.activeElement === document.body) (editButton ?? search.current)?.focus();
+  }, [editing]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const keyboard = useKeyboardMove(pending, change);
   useEffect(() => {
@@ -51,16 +63,18 @@ export default function TaskBoard() {
       }
       if (event.key.toLowerCase() === 'n') {
         event.preventDefault();
-        setEditing({ category: lane === 'all' ? 'upcoming' : lane });
+        setEditing({ category: scheduled || lane === 'all' ? 'upcoming' : lane });
       }
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [editing, active, keyboard.selection, lane]);
+  }, [editing, active, keyboard.selection, lane, scheduled]);
   const needle = query.toLowerCase().trim();
   const visible = tasks.filter(
     (task) =>
-      (lane === 'all' || task.category === lane) &&
+      (scheduled
+        ? !task.is_completed && task.category !== 'completed'
+        : lane === 'all' || task.category === lane) &&
       (!needle || (task.title + ' ' + (task.description ?? '')).toLowerCase().includes(needle)),
   );
   async function change(task: Task, destination?: Lane) {
@@ -69,9 +83,12 @@ export default function TaskBoard() {
     try {
       if (destination) {
         upsert({ ...task, category: destination, is_completed: destination === 'completed' });
-        const { data } = await api.put<{ data: Task }>('/tasks/' + task.id, { category: destination });
+        const { data } = await api.put<{ data: Task }>('/tasks/' + task.id, {
+          category: destination,
+        });
         upsert(data.data);
-        if (lane !== 'all') toast.success('Moved to ' + LANES[destination]);
+        if (scheduled && destination === 'completed') toast.success('Task completed');
+        else if (lane !== 'all') toast.success('Moved to ' + LANES[destination]);
       } else {
         await api.delete('/tasks/' + task.id);
         if (timer.taskId === task.id) selectTask(null);
@@ -102,20 +119,43 @@ export default function TaskBoard() {
     },
   };
   function create() {
-    setEditing({ category: lane === 'all' ? 'upcoming' : lane });
+    setEditing({ category: scheduled || lane === 'all' ? 'upcoming' : lane });
   }
   return (
     <>
       <header className="board-tools">
         <div>
           <p className="dateline">
-            {new Date().toLocaleDateString(undefined, {
+            {today.toLocaleDateString(undefined, {
               weekday: 'long',
               month: 'long',
               day: 'numeric',
             })}
           </p>
-          <h1>My tasks</h1>
+          <div className="task-title">
+            <h1>My tasks</h1>
+            <div className="task-views" role="group" aria-label="Task view">
+              <button
+                aria-pressed={!scheduled}
+                onClick={() => {
+                  if (scheduled) setParameters({});
+                }}
+              >
+                <FiColumns />
+                Board
+              </button>
+              <button
+                aria-pressed={scheduled}
+                onClick={() => {
+                  keyboard.cancel();
+                  if (!scheduled) setParameters({ view: 'agenda' });
+                }}
+              >
+                <FiCalendar />
+                Agenda
+              </button>
+            </div>
+          </div>
         </div>
         <div className="search">
           <FiSearch />
@@ -152,67 +192,91 @@ export default function TaskBoard() {
           <FiPlus /> New task <kbd>N</kbd>
         </button>
       </header>
-      <div
-        className={'lane-filters' + (lane === 'all' ? '' : ' filtered')}
-        role="group"
-        aria-label="Filter by column"
-      >
-        <button aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
-          All
-        </button>
-        {lanes.map((k) => (
-          <button key={k} aria-pressed={lane === k} onClick={() => setLane(k)}>
-            {LANES[k]}
+      {!scheduled && (
+        <div
+          className={'lane-filters' + (lane === 'all' ? '' : ' filtered')}
+          role="group"
+          aria-label="Filter by column"
+        >
+          <button aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
+            All
           </button>
-        ))}
-      </div>
+          {lanes.map((k) => (
+            <button key={k} aria-pressed={lane === k} onClick={() => setLane(k)}>
+              {LANES[k]}
+            </button>
+          ))}
+        </div>
+      )}
       {needle && (
         <p role="status" className="matches">
-          {visible.length} of {tasks.length} tasks
+          {visible.length} of{' '}
+          {scheduled ? tasks.filter((task) => !task.is_completed).length : tasks.length}{' '}
+          {scheduled ? 'open tasks' : 'tasks'}
         </p>
       )}
-      <span className="sr" id="move-instructions">
-        Press Space or Enter to pick up. Arrows select a column. Space or Enter drops. Escape cancels.
-      </span>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={(event) => {
-          keyboard.cancel();
-          setActive(tasks.find((t) => t.id === event.active.id) ?? null);
-        }}
-        onDragCancel={() => setActive(null)}
-        onDragEnd={({ over }) => {
-          if (over && active && lanes.includes(over.id as Lane)) void change(active, over.id as Lane);
-          setActive(null);
-        }}
-      >
-        <div className={'board' + (lane === 'all' ? '' : ' single')}>
-          {lanes
-            .filter((k) => lane === 'all' || lane === k)
-            .map((k) => (
-              <TaskColumn
-                key={k}
-                lane={k}
-                tasks={visible.filter((t) => t.category === k)}
-                filtered={!!needle}
-                actions={actions}
-                pending={pending}
-                add={() => setEditing({ category: k })}
-              />
-            ))}
-        </div>
-        <DragOverlay dropAnimation={null}>
-          {active && <TaskCard task={active} actions={actions} pending={false} overlay />}
-        </DragOverlay>
-      </DndContext>
+      {scheduled ? (
+        <Agenda
+          tasks={visible}
+          today={today}
+          actions={actions}
+          pending={pending}
+          filtered={!!needle}
+          add={create}
+          clear={() => {
+            setQuery('');
+            search.current?.focus();
+          }}
+        />
+      ) : (
+        <>
+          <span className="sr" id="move-instructions">
+            Press Space or Enter to pick up. Arrows select a column. Space or Enter drops. Escape
+            cancels.
+          </span>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={(event) => {
+              keyboard.cancel();
+              setActive(tasks.find((t) => t.id === event.active.id) ?? null);
+            }}
+            onDragCancel={() => setActive(null)}
+            onDragEnd={({ over }) => {
+              if (over && active && lanes.includes(over.id as Lane))
+                void change(active, over.id as Lane);
+              setActive(null);
+            }}
+          >
+            <div className={'board' + (lane === 'all' ? '' : ' single')}>
+              {lanes
+                .filter((k) => lane === 'all' || lane === k)
+                .map((k) => (
+                  <TaskColumn
+                    key={k}
+                    lane={k}
+                    tasks={visible.filter((t) => t.category === k)}
+                    filtered={!!needle}
+                    actions={actions}
+                    pending={pending}
+                    add={() => setEditing({ category: k })}
+                  />
+                ))}
+            </div>
+            <DragOverlay dropAnimation={null}>
+              {active && <TaskCard task={active} actions={actions} pending={false} overlay />}
+            </DragOverlay>
+          </DndContext>
+        </>
+      )}
       {editing && (
         <TaskModal
           task={editing}
           onClose={() => setEditing(null)}
           onSave={(saved) => {
+            if (scheduled) savedAgendaTask.current = saved.id;
             upsert(saved);
-            if (lane !== 'all') setLane(saved.category);
+            if (!scheduled && lane !== 'all') setLane(saved.category);
             setQuery('');
             setEditing(null);
             toast.success(editing.id ? 'Task updated' : 'Task created');

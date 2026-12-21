@@ -60,3 +60,9 @@
   max-width: 345px;
   font-size: 17px;
 }
+.signin a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.signin .try small { font-size: .93rem; }
