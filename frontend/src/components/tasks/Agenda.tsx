@@ -8,6 +8,7 @@ type Props = {
   tasks: Task[];
   today: Date;
   actions: Actions;
+  complete: (task: Task, focusTarget: HTMLButtonElement | null) => void;
   pending: Set<number>;
   filtered: boolean;
   clear: () => void;
@@ -50,7 +51,16 @@ function dayLabel(date: Date | null, days: number | null, today: Date) {
   });
 }
 
-export default function Agenda({ tasks, today, actions, pending, filtered, clear, add }: Props) {
+export default function Agenda({
+  tasks,
+  today,
+  actions,
+  complete,
+  pending,
+  filtered,
+  clear,
+  add,
+}: Props) {
   const groups = agenda(tasks, today);
   if (!groups.length)
     return (
@@ -100,13 +110,14 @@ export default function Agenda({ tasks, today, actions, pending, filtered, clear
                   >
                     <button
                       className="agenda-check"
+                      id={'agenda-complete-' + task.id}
                       aria-label={'Complete ' + task.title}
                       title="Complete task"
                       disabled={saving}
                       onClick={(e) => {
                         // Keep keyboard users in the same part of the list on optimistic moves.
                         const buttons = [
-                          ...document.querySelectorAll<HTMLButtonElement>('.agenda-check'),
+                          ...document.querySelectorAll<HTMLButtonElement>('.agenda-check:enabled'),
                         ];
                         const index = buttons.indexOf(e.currentTarget);
                         const next =
@@ -116,7 +127,7 @@ export default function Agenda({ tasks, today, actions, pending, filtered, clear
                             '.task-views button[aria-pressed=true]',
                           );
                         next?.focus({ preventScroll: true });
-                        actions.move(task, 'completed');
+                        complete(task, next);
                       }}
                     >
                       <FiCheck />

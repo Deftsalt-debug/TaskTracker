@@ -1,5 +1,9 @@
 import type { Task } from '../domain';
 import { daysUntil, parseDay } from './dates.ts';
+export function isOpen(task: Task) {
+  return !task.is_completed && task.category !== 'completed';
+}
+
 export function remainingSessions(task: Task) {
   return Math.max(0, task.estimated_pomodoros - task.completed_pomodoros);
 }
@@ -15,7 +19,7 @@ const weight = { high: 0, medium: 1, low: 2 };
 export function agenda(tasks: Task[], today: Date) {
   const groups = new Map<string, Group>();
   for (const task of tasks) {
-    if (task.is_completed || task.category === 'completed') continue;
+    if (!isOpen(task)) continue;
     const date = parseDay(task.due_date);
     const key = date && task.due_date ? task.due_date : 'undated';
     let group = groups.get(key);

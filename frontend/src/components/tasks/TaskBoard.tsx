@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   DndContext,
@@ -11,6 +11,7 @@ import {
 import { FiPlus, FiSearch, FiX, FiCalendar, FiColumns } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { LANES, lanes, type Task, type TaskDraft, type Lane } from '../../domain';
+import { isOpen } from '../../lib/agenda';
 import { useTasks } from '../../tasks';
 import { useTimer } from '../../timer/TimerContext';
 import api, { errorMessage } from '../../api/axiosInstance';
@@ -33,6 +34,19 @@ export default function TaskBoard() {
   const [query, setQuery] = useState('');
   const [lane, setLane] = useState<Lane | 'all'>('all');
   const search = useRef<HTMLInputElement>(null);
+  const create = useCallback(() => {
+    setEditing({ category: scheduled || lane === 'all' ? 'upcoming' : lane });
+  }, [scheduled, lane]);
+  const retryFocus = useRef<{ id: number; next: HTMLButtonElement } | null>(null);
+  useLayoutEffect(() => {
+    const retry = retryFocus.current;
+    if (!retry || pending.has(retry.id)) return;
+    retryFocus.current = null;
+    // Restore a failed completion only while focus is still where the list moved it.
+    if (document.activeElement === retry.next) {
+      document.getElementById('agenda-complete-' + retry.id)?.focus();
+    }
+  }, [pending]);
   const savedAgendaTask = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (editing || savedAgendaTask.current === null) return;
@@ -63,21 +77,19 @@ export default function TaskBoard() {
       }
       if (event.key.toLowerCase() === 'n') {
         event.preventDefault();
-        setEditing({ category: scheduled || lane === 'all' ? 'upcoming' : lane });
+        create();
       }
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [editing, active, keyboard.selection, lane, scheduled]);
+  }, [editing, active, keyboard.selection, create]);
   const needle = query.toLowerCase().trim();
   const visible = tasks.filter(
     (task) =>
-      (scheduled
-        ? !task.is_completed && task.category !== 'completed'
-        : lane === 'all' || task.category === lane) &&
+      (scheduled ? isOpen(task) : lane === 'all' || task.category === lane) &&
       (!needle || (task.title + ' ' + (task.description ?? '')).toLowerCase().includes(needle)),
   );
-  async function change(task: Task, destination?: Lane) {
+  async function change(task: Task, destination?: Lane, focusTarget?: HTMLButtonElement | null) {
     if (pending.has(task.id) || task.category === destination) return;
     setPending((ids) => new Set(ids).add(task.id));
     try {
@@ -96,6 +108,9 @@ export default function TaskBoard() {
         toast.success('Task deleted');
       }
     } catch (error) {
+      if (focusTarget && document.activeElement === focusTarget) {
+        retryFocus.current = { id: task.id, next: focusTarget };
+      }
       if (destination) upsert(task);
       toast.error(errorMessage(error));
     } finally {
@@ -118,9 +133,6 @@ export default function TaskBoard() {
       navigate('/focus');
     },
   };
-  function create() {
-    setEditing({ category: scheduled || lane === 'all' ? 'upcoming' : lane });
-  }
   return (
     <>
       <header className="board-tools">
@@ -210,8 +222,7 @@ export default function TaskBoard() {
       )}
       {needle && (
         <p role="status" className="matches">
-          {visible.length} of{' '}
-          {scheduled ? tasks.filter((task) => !task.is_completed).length : tasks.length}{' '}
+          {visible.length} of {scheduled ? tasks.filter(isOpen).length : tasks.length}{' '}
           {scheduled ? 'open tasks' : 'tasks'}
         </p>
       )}
@@ -220,6 +231,7 @@ export default function TaskBoard() {
           tasks={visible}
           today={today}
           actions={actions}
+          complete={(task, next) => change(task, 'completed', next)}
           pending={pending}
           filtered={!!needle}
           add={create}

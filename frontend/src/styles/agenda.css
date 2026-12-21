@@ -148,29 +148,6 @@
 .task-title h1 {
   flex-shrink: 0;
 }
-.search > button.icon {
-  width: 44px;
-  height: 44px;
-  right: 0;
-}
-.search > button.icon:active:not(:disabled) {
-  transform: translateY(-50%);
-}
-.card-head .check {
-  position: relative;
-}
-.card-head .check::before {
-  content: '';
-  position: absolute;
-  inset: -12px -7px -12px -11px;
-}
-.card .actions :is(.card-focus, .icon),
-.lane header .icon,
-.brand:is(a),
-.bar .account .icon {
-  min-width: 44px;
-  min-height: 44px;
-}
 @media (max-width: 1020px) {
   .task-views button {
     padding-inline: 10px;
@@ -230,16 +207,6 @@
   .task-views button {
     padding-inline: 10px;
   }
-  .signin .brand {
-    margin-bottom: 39px;
-  }
-  .signin form {
-    margin-bottom: 5px;
-  }
-  .signin .try {
-    margin-top: 23px;
-    padding-top: 20px;
-  }
 }
 @media (max-width: 365px) {
   .task-views button {
@@ -248,39 +215,5 @@
   }
   .agenda-row .meta {
     row-gap: 2px;
-  }
-}
-
-.lane-filters button {
-  min-width: 44px;
-  min-height: 44px;
-}
-@media (max-width: 620px) {
-  .search input {
-    padding-right: 43px;
-  }
-  .lane-filters,
-  .lane-filters.filtered {
-    margin: 0 -7px 13px;
-    gap: 0;
-  }
-  .lane-filters button {
-    font-size: 13px;
-    padding-inline: 4px;
-  }
-}
-@media (max-width: 369px) {
-  .lane-filters,
-  .lane-filters.filtered {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    margin-inline: 0;
-    gap: 2px;
-  }
-  .lane-filters button {
-    grid-column: span 2;
-  }
-  .lane-filters button:nth-child(n + 4) {
-    grid-column: span 3;
   }
 }

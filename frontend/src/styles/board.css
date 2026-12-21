@@ -321,3 +321,27 @@ progress::-webkit-progress-value {
   box-shadow: none;
   color: var(--muted);
 }
+
+.search > button.icon {
+  width: 44px;
+  height: 44px;
+  right: 0;
+}
+.search > button.icon:active:not(:disabled) {
+  transform: translateY(-50%);
+}
+.card-head .check {
+  position: relative;
+}
+.card-head .check::before {
+  content: '';
+  position: absolute;
+  inset: -12px -7px -12px -11px;
+}
+.card .actions :is(.card-focus, .icon),
+.lane header .icon,
+.brand:is(a),
+.bar .account .icon {
+  min-width: 44px;
+  min-height: 44px;
+}

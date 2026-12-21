@@ -293,7 +293,8 @@ test('agenda follows changed dates, returns from Focus and recovers from a faile
   await complete.click();
   await expect(page.getByText('Unable to finish task')).toBeVisible();
   await expect(complete).toBeEnabled();
-  await complete.press('Space');
+  await expect(complete).toBeFocused();
+  await page.keyboard.press('Space');
   await expect(page.getByText('Task completed')).toBeVisible();
   await expect(row).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Complete / }).first()).toBeFocused();
@@ -302,4 +303,31 @@ test('agenda follows changed dates, returns from Focus and recovers from a faile
   await expect(row).toHaveCount(0);
   await page.getByRole('button', { name: 'Board', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Completed' }).getByText(title)).toBeVisible();
+});
+
+test('a late failed completion never pulls focus away from a new search', async ({ page }) => {
+  await enter(page);
+  await page.getByRole('button', { name: 'Agenda' }).click();
+  await expect(page.locator('.agenda-check').first()).toBeVisible();
+  const complete = page.getByRole('button', { name: 'Complete ' + title });
+  let finish!: () => void;
+  const interrupted = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route(
+    '**/api/tasks/*',
+    async (route) => {
+      await interrupted;
+      await route.fulfill({ status: 503, json: { message: 'Offline during completion' } });
+    },
+    { times: 1 },
+  );
+  await complete.click();
+  await expect(complete).toHaveCount(0);
+  const search = page.getByRole('searchbox');
+  await search.focus();
+  finish();
+  await expect(page.getByText('Offline during completion')).toBeVisible();
+  await expect(complete).toBeEnabled();
+  await expect(search).toBeFocused();
 });
