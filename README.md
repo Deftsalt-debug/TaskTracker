@@ -33,6 +33,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Verification runs lint, strict TypeScript checks, API and timer tests, then the production build. Playwright checks the built app and accessibility with an in-memory database. Start a fresh server for each full pass to stay within the account rate limit. CI runs verification on Node 22 and 24 and browser tests on 24.
+Verification runs lint, strict TypeScript checks, API and timer tests, then the production build. Playwright checks the built app and accessibility with an in-memory database. It uses up to three workers with separate demo accounts. For serial debugging, run `npm run test:browser -- --workers=1`. Start a fresh server for each full pass to stay within the account rate limit. CI runs verification on Node 22 and 24 and browser tests on 24.
 
 [API](docs/API.md) · [Audit and upgrade notes](AUDIT.md) · [Original React workshop](docs/workshop/WORKSHOP.md)
