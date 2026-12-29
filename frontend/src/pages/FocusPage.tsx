@@ -1,22 +1,27 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { FiPlay, FiPause, FiRotateCcw, FiSkipForward, FiSliders } from 'react-icons/fi';
 import { useTasks } from '../tasks';
-import { useTimer } from '../timer/TimerContext';
+import { useClock, useTimer } from '../timer/TimerContext';
 import { DURATION_LIMITS, LONG_BREAK_EVERY, PHASES, PHASE_LABELS, formatClock } from '../timer/engine';
 
-function Clock({ progress }: { progress: number }) {
+const TickMarks = memo(function TickMarks() {
+  return Array.from({ length: 60 }, (_, i) => (
+    <path
+      key={i}
+      transform={'rotate(' + i * 6 + ' 180 180)'}
+      d={'M180 18v' + (i % 5 ? 8 : 15)}
+      stroke={i % 5 ? '#aaa8a1' : 'var(--ink)'}
+      strokeWidth={i % 5 ? 1 : 2}
+    />
+  ));
+});
+
+function Clock() {
+  const { progress } = useClock();
   return (
     <svg aria-hidden="true" className="face" viewBox="0 0 360 360">
       <circle cx="180" cy="180" r="168" fill="var(--paper)" stroke="var(--line)" />
-      {Array.from({ length: 60 }, (_, i) => (
-        <path
-          key={i}
-          transform={'rotate(' + i * 6 + ' 180 180)'}
-          d={'M180 18v' + (i % 5 ? 8 : 15)}
-          stroke={i % 5 ? '#aaa8a1' : 'var(--ink)'}
-          strokeWidth={i % 5 ? 1 : 2}
-        />
-      ))}
+      <TickMarks />
       <circle cx="180" cy="180" r="138" fill="none" stroke="var(--line)" strokeWidth="6" />
       <circle
         transform="rotate(-90 180 180)"
@@ -42,19 +47,17 @@ function Clock({ progress }: { progress: number }) {
   );
 }
 
+function Countdown() {
+  const { remainingMs } = useClock();
+  return (
+    <strong role="timer" aria-live="off">
+      {formatClock(remainingMs)}
+    </strong>
+  );
+}
+
 export default function FocusPage() {
-  const {
-    timer,
-    remainingMs,
-    progress,
-    start,
-    pause,
-    reset,
-    skip,
-    goToPhase,
-    selectTask,
-    setDurations,
-  } = useTimer();
+  const { timer, start, pause, reset, skip, goToPhase, selectTask, setDurations } = useTimer();
   const { tasks, error, refresh } = useTasks();
   const [settings, setSettings] = useState(false);
   const running = timer.status === 'running';
@@ -98,14 +101,12 @@ export default function FocusPage() {
           ))}
         </div>
         <div className={'clock ' + timer.phase}>
-          <Clock progress={progress} />
+          <Clock />
           <div className="clock-content">
             <span className="dateline">
               {timer.status === 'paused' ? 'Paused' : PHASE_LABELS[timer.phase]}
             </span>
-            <strong role="timer" aria-live="off">
-              {formatClock(remainingMs)}
-            </strong>
+            <Countdown />
             <p>
               {timer.phase === 'work'
                 ? (task?.title ?? 'No task selected')

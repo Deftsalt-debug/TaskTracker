@@ -20,6 +20,24 @@ interface TaskList {
 }
 const Context = createContext<TaskList | null>(null);
 
+// Replaying an offline queue signals each successful save in every tab.
+// Share one read per burst without deferring refresh forever on a slow replay.
+export function onTasksStale(reload: () => void) {
+  let scheduled: number | undefined;
+  function schedule() {
+    if (scheduled !== undefined) return;
+    scheduled = window.setTimeout(() => {
+      scheduled = undefined;
+      reload();
+    }, 200);
+  }
+  window.addEventListener('tasksStale', schedule);
+  return () => {
+    window.removeEventListener('tasksStale', schedule);
+    window.clearTimeout(scheduled);
+  };
+}
+
 export function TaskProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,10 +59,10 @@ export function TaskProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     void refresh();
-    window.addEventListener('tasksStale', refresh);
+    const unsubscribe = onTasksStale(refresh);
     return () => {
       version.current++;
-      window.removeEventListener('tasksStale', refresh);
+      unsubscribe();
     };
   }, [refresh]);
   function upsert(task: Task) {

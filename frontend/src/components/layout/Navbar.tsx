@@ -1,7 +1,7 @@
 import { NavLink, Link } from 'react-router-dom';
 import { FiClock, FiColumns, FiLogOut, FiList } from 'react-icons/fi';
 import { signOut } from '../../auth';
-import { useTimer } from '../../timer/TimerContext';
+import { useClock, useTimer } from '../../timer/TimerContext';
 import { formatClock, PHASE_LABELS } from '../../timer/engine';
 import type { Profile } from '../../domain';
 
@@ -14,8 +14,24 @@ export function Brand() {
   );
 }
 
+function TimerLink() {
+  const { timer } = useTimer();
+  const { remainingMs } = useClock();
+  if (timer.status === 'idle') return null;
+  const time = formatClock(remainingMs);
+  return (
+    <Link
+      to="/focus"
+      className="running"
+      aria-label={PHASE_LABELS[timer.phase] + ' timer, ' + time + ' left'}
+    >
+      {timer.status === 'paused' ? 'Paused ' : ''}
+      {time}
+    </Link>
+  );
+}
+
 export default function Navbar({ user }: { user: Profile }) {
-  const { timer, remainingMs } = useTimer();
   return (
     <header className="sitebar">
       <div className="wrap bar">
@@ -34,16 +50,7 @@ export default function Navbar({ user }: { user: Profile }) {
           </NavLink>
         </nav>
         <div className="account">
-          {timer.status !== 'idle' && (
-            <Link
-              to="/focus"
-              className="running"
-              aria-label={PHASE_LABELS[timer.phase] + ' timer, ' + formatClock(remainingMs) + ' left'}
-            >
-              {timer.status === 'paused' ? 'Paused ' : ''}
-              {formatClock(remainingMs)}
-            </Link>
-          )}
+          <TimerLink />
           <span className="username">{user.name}</span>
           <button className="icon" title="Sign out" aria-label="Sign out" onClick={signOut}>
             <FiLogOut />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiCoffee, FiClock } from 'react-icons/fi';
 import { PHASE_LABELS, type Phase } from '../timer/engine';
 import { parseDay } from '../lib/dates';
-import { useTasks } from '../tasks';
+import { onTasksStale, useTasks } from '../tasks';
 import api, { errorMessage } from '../api/axiosInstance';
 
 type Entry = {
@@ -51,10 +51,10 @@ export default function HistoryPage() {
   useEffect(() => {
     const reload = () => void load();
     reload();
-    window.addEventListener('tasksStale', reload);
+    const unsubscribe = onTasksStale(reload);
     return () => {
       sequence.current++;
-      window.removeEventListener('tasksStale', reload);
+      unsubscribe();
     };
   }, []);
   const done = tasks
