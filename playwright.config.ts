@@ -1,11 +1,14 @@
 import { defineConfig } from '@playwright/test';
+import { availableParallelism } from 'node:os';
 
 const port = 4179;
 const baseURL = 'http://127.0.0.1:' + port;
 
 export default defineConfig({
   testDir: './tests',
-  workers: 1,
+  // Each test starts in a fresh browser context and creates its own demo account.
+  fullyParallel: true,
+  workers: Math.min(3, availableParallelism()),
   use: {
     baseURL,
     viewport: { width: 1440, height: 950 },
