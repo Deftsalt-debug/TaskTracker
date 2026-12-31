@@ -27,14 +27,18 @@ async function start(t) {
     });
     return { status: res.status, json: await res.json(), retryAfter: res.headers.get('Retry-After') };
   };
-  const signUp = async (name) => {
-    const res = await call('POST', '/api/auth/register', {
-      body: { name, email: `${name}@example.com`, password: 'correct-horse' },
-    });
-    assert.equal(res.status, 201);
-    return res.json.data;
+  // Data-route tests need an account in their own database and a valid session.
+  // Registration and login exercise real password hashing in the account tests.
+  const seedUser = (name) => {
+    const email = `${name}@example.com`;
+    const { id } = db.run('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)', [
+      name,
+      email,
+      'unused-in-data-tests',
+    ]);
+    return { user: { id, name, email }, token: issueToken(id, SECRET) };
   };
-  return { call, signUp, db };
+  return { call, seedUser, db };
 }
 
 test('tokens: round trip, tamper, expiry, wrong secret', () => {
@@ -99,7 +103,9 @@ test('register and login: validation, duplicate, wrong password', async (t) => {
   const created = await call('POST', '/api/auth/register', { body: good });
   assert.equal(created.status, 201);
   assert.equal(created.json.data.user.email, 'asha@example.com');
-  assert.ok(created.json.data.token);
+  const session = await call('GET', '/api/auth/me', { token: created.json.data.token });
+  assert.equal(session.status, 200);
+  assert.deepEqual(session.json.data.user, created.json.data.user);
   assert.equal(created.json.data.user.password_hash, undefined);
   assert.equal(
     (await call('POST', '/api/auth/register', { body: { ...good, email: 'ASHA@example.com' } })).status,
@@ -148,8 +154,8 @@ test('every data route needs a valid token', async (t) => {
 });
 
 test('task lifecycle, with completion kept in step with the column', async (t) => {
-  const { call, signUp } = await start(t);
-  const { token } = await signUp('asha');
+  const { call, seedUser } = await start(t);
+  const { token } = seedUser('asha');
 
   assert.equal((await call('POST', '/api/tasks', { token, body: { title: ' ' } })).status, 400);
   const created = await call('POST', '/api/tasks', {
@@ -187,9 +193,9 @@ test('task lifecycle, with completion kept in step with the column', async (t) =
 });
 
 test("one user cannot read, change, delete or log time against another user's tasks", async (t) => {
-  const { call, signUp } = await start(t);
-  const asha = await signUp('asha');
-  const ravi = await signUp('ravi');
+  const { call, seedUser } = await start(t);
+  const asha = seedUser('asha');
+  const ravi = seedUser('ravi');
   const task = (await call('POST', '/api/tasks', { token: asha.token, body: { title: 'Private plan' } }))
     .json.data;
 
@@ -225,8 +231,8 @@ test("one user cannot read, change, delete or log time against another user's ta
 });
 
 test('pomodoro validation and malformed JSON', async (t) => {
-  const { call, signUp } = await start(t);
-  const { token } = await signUp('asha');
+  const { call, seedUser } = await start(t);
+  const { token } = seedUser('asha');
   const ok = { session_type: 'work', duration_minutes: 25, started_at: new Date().toISOString() };
   assert.equal(
     (await call('POST', '/api/pomodoro', { token, body: { ...ok, session_type: 'nap' } })).status,
@@ -277,8 +283,8 @@ test('demo workspace: a signed-in throwaway account with seeded tasks and sessio
 });
 
 test('a finished focus session counts towards its task; breaks and skipped sessions do not', async (t) => {
-  const { call, signUp } = await start(t);
-  const { token } = await signUp('asha');
+  const { call, seedUser } = await start(t);
+  const { token } = seedUser('asha');
   const task = (
     await call('POST', '/api/tasks', { token, body: { title: 'Essay', estimated_pomodoros: 1 } })
   ).json.data;
@@ -332,8 +338,8 @@ test('concurrent registration returns one account and a conflict', async (t) => 
 });
 
 test('repeat saves credit a task once and scope keys to an account', async (t) => {
-  const { call, signUp } = await start(t);
-  const { token } = await signUp('ravi');
+  const { call, seedUser } = await start(t);
+  const { token } = seedUser('ravi');
   const task = (
     await call('POST', '/api/tasks', { token, body: { title: 'Session test', category: 'completed' } })
   ).json.data;
@@ -361,7 +367,7 @@ test('repeat saves credit a task once and scope keys to an account', async (t) =
     409,
   );
   assert.equal((await call('GET', '/api/pomodoro', { token })).json.count, 1);
-  const other = await signUp('jo');
+  const other = seedUser('jo');
   assert.equal(
     (await call('POST', '/api/pomodoro', { token: other.token, body: { ...body, task_id: null } }))
       .status,
@@ -370,8 +376,8 @@ test('repeat saves credit a task once and scope keys to an account', async (t) =
 });
 
 test('an interrupted transaction does not leave a history row', async (t) => {
-  const { call, signUp, db } = await start(t);
-  const { token } = await signUp('ravi');
+  const { call, seedUser, db } = await start(t);
+  const { token } = seedUser('ravi');
   const task = (await call('POST', '/api/tasks', { token, body: { title: 'Transaction' } })).json.data;
   db.run("CREATE TRIGGER fail_credit BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT, 'fixture'); END");
   const body = {
@@ -385,8 +391,8 @@ test('an interrupted transaction does not leave a history row', async (t) => {
 });
 
 test('history totals cover every page and distinguish breaks and skips', async (t) => {
-  const { call, signUp, db } = await start(t);
-  const { token, user } = await signUp('mina');
+  const { call, seedUser, db } = await start(t);
+  const { token, user } = seedUser('mina');
   for (let i = 0; i < 202; i++) {
     db.run(
       'INSERT INTO pomodoro_sessions (user_id,session_type,duration_minutes,started_at,completed) VALUES (?,?,25,?,?)',
@@ -411,8 +417,8 @@ test('history totals cover every page and distinguish breaks and skips', async (
 });
 
 test('malformed session input cannot record time', async (t) => {
-  const { call, signUp } = await start(t);
-  const { token } = await signUp('ani');
+  const { call, seedUser } = await start(t);
+  const { token } = seedUser('ani');
   const valid = { duration_minutes: 10, session_type: 'work', started_at: '2026-05-12T12:00:00Z' };
   for (const patch of [
     { completed: 'false' },
