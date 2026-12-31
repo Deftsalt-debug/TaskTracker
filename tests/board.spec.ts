@@ -78,6 +78,49 @@ test('keyboard drag changes columns and persists', async ({ page }) => {
   ).toBeVisible();
 });
 
+test('a running timer updates the countdown without refreshing the board until midnight', async ({
+  page,
+}) => {
+  const midnight = await page.evaluate(() => new Date(2027, 0, 2).getTime());
+  await page.clock.install({ time: midnight - 60_000 });
+  await page.clock.pauseAt(midnight - 3_000);
+  await enter(page);
+  await page.getByRole('article', { name: title }).getByText('Focus').click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('link', { name: 'Tasks', exact: true }).click();
+  const date = page.locator('.board-tools .dateline');
+  await expect(date).toBeVisible();
+  const yesterday = await date.innerText();
+  await expect(page).toHaveTitle('25:00 · Focus · TaskTrackr');
+
+  // Count board date formatting, including work React discards before updating the DOM.
+  const readCounts = await page.evaluateHandle(() => {
+    let dates = 0;
+    let titles = 0;
+    const format = Date.prototype.toLocaleDateString;
+    Date.prototype.toLocaleDateString = function (...args: Parameters<typeof format>) {
+      dates++;
+      return format.apply(this, args);
+    };
+    const observer = new MutationObserver((changes) => (titles += changes.length));
+    observer.observe(document.querySelector('title')!, { childList: true });
+    return () => ({ dates, titles });
+  });
+  await page.clock.runFor(1_000);
+  await expect(page).toHaveTitle('24:59 · Focus · TaskTrackr');
+  await expect(page.getByRole('link', { name: 'Focus timer, 24:59 left' })).toBeVisible();
+  expect(await readCounts.evaluate((read) => read())).toEqual({ dates: 0, titles: 1 });
+
+  await page.clock.runFor(2_000);
+  await expect(date).not.toHaveText(yesterday);
+  await page.getByRole('link', { name: 'Focus', exact: true }).click();
+  await expect(page.getByRole('timer')).toHaveText('24:57');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page).toHaveTitle('TaskTrackr');
+  await page.clock.runFor(1_000);
+  await expect(page.getByRole('timer')).toHaveText('24:57');
+});
+
 test('a timer resumes after refresh and a failed completion sync credits one session', async ({
   page,
 }) => {

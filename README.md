@@ -29,10 +29,12 @@ The timer follows its deadline across tabs and reloads. Length edits apply to th
 
 ```sh
 npm run verify
-npx playwright install chromium
+npx playwright install --only-shell chromium
 npm run test:browser
 ```
 
 Verification runs lint, strict TypeScript checks, API and timer tests, then the production build. Playwright checks the built app and accessibility with an in-memory database. Start a fresh server for each full pass to stay within the account rate limit. CI runs verification on Node 22 and 24 and browser tests on 24.
+
+CI checks every PR update. On `codex/`, `pr/` and `dependabot/` branches, open a draft PR or use **Run workflow** in Actions for early feedback. Other branches still run on push.
 
 [API](docs/API.md) · [Audit and upgrade notes](AUDIT.md) · [Original React workshop](docs/workshop/WORKSHOP.md)

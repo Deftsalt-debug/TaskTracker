@@ -3,6 +3,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -14,8 +15,6 @@ import { flush, hasUnsaved, queue } from './pending';
 
 interface Controls {
   timer: engine.Timer;
-  remainingMs: number;
-  progress: number;
   start: () => void;
   pause: () => void;
   reset: () => void;
@@ -25,6 +24,7 @@ interface Controls {
   setDurations: (values: Partial<engine.Timer['durations']>) => void;
 }
 const Context = createContext<Controls | null>(null);
+const ClockContext = createContext<{ remainingMs: number; progress: number } | null>(null);
 
 function load(key: string) {
   try {
@@ -152,45 +152,60 @@ export function TimerProvider({
   }, [timer.status, finish]);
 
   const remainingMs = engine.remainingMs(timer, now);
+  const title =
+    timer.status === 'running'
+      ? engine.formatClock(remainingMs) + ' · ' + engine.PHASE_LABELS[timer.phase] + ' · TaskTrackr'
+      : 'TaskTrackr';
   useEffect(() => {
-    document.title =
-      timer.status === 'running'
-        ? engine.formatClock(remainingMs) + ' · ' + engine.PHASE_LABELS[timer.phase] + ' · TaskTrackr'
-        : 'TaskTrackr';
+    document.title = title;
+  }, [title]);
+  useEffect(() => {
     return () => {
       document.title = 'TaskTrackr';
     };
-  }, [timer.status, timer.phase, remainingMs]);
+  }, []);
 
-  const value: Controls = {
-    timer,
-    remainingMs,
-    progress: engine.progress(timer, now),
-    start: () => commit(engine.start(active.current, Date.now())),
-    pause: () =>
-      engine.isDue(active.current, Date.now())
-        ? finish(true)
-        : commit(engine.pause(active.current, Date.now())),
-    reset: () => commit(engine.reset(active.current)),
-    skip: () => finish(engine.isDue(active.current, Date.now())),
-    selectTask: (id) => commit(engine.selectTask(active.current, id)),
-    goToPhase: (phase) => commit(engine.goToPhase(active.current, phase)),
-    setDurations: (values) => commit(engine.setDurations(active.current, values)),
-  };
+  // Only clock displays need each tick. Keep the board's date and due labels
+  // current if a running session crosses local midnight.
+  const localDay = new Date(now).toDateString();
+  const controls = useMemo<Controls>(
+    () => ({
+      timer,
+      start: () => commit(engine.start(active.current, Date.now())),
+      pause: () =>
+        engine.isDue(active.current, Date.now())
+          ? finish(true)
+          : commit(engine.pause(active.current, Date.now())),
+      reset: () => commit(engine.reset(active.current)),
+      skip: () => finish(engine.isDue(active.current, Date.now())),
+      selectTask: (id) => commit(engine.selectTask(active.current, id)),
+      goToPhase: (phase) => commit(engine.goToPhase(active.current, phase)),
+      setDurations: (values) => commit(engine.setDurations(active.current, values)),
+    }),
+    [timer, commit, finish, localDay],
+  );
   return (
-    <Context.Provider value={value}>
+    <Context.Provider value={controls}>
       {unsaved && (
         <div className="sync" role="alert">
           A session is waiting to sync. <button onClick={retry}>Retry now</button>
         </div>
       )}
-      {children}
+      <ClockContext.Provider value={{ remainingMs, progress: engine.progress(timer, now) }}>
+        {children}
+      </ClockContext.Provider>
     </Context.Provider>
   );
 }
 
 export function useTimer() {
   const value = useContext(Context);
+  if (!value) throw new Error('Missing timer provider');
+  return value;
+}
+
+export function useClock() {
+  const value = useContext(ClockContext);
   if (!value) throw new Error('Missing timer provider');
   return value;
 }
