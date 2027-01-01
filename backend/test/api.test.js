@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { createApp, readTaskFields } from '../src/app.js';
 import { issueToken, resolveSecret, verifyToken } from '../src/auth.js';
 import { openDatabase } from '../src/db.js';
@@ -16,16 +17,22 @@ async function start(t) {
     db.close();
   });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, path, { token, body } = {}) => {
+  const call = async (method, path, { token, body, headers } = {}) => {
     const res = await fetch(base + path, {
       method,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
       ...(method !== 'GET' && body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: res.status, json: await res.json(), retryAfter: res.headers.get('Retry-After') };
+    return {
+      status: res.status,
+      json: res.status === 204 ? null : await res.json(),
+      headers: res.headers,
+      retryAfter: res.headers.get('Retry-After'),
+    };
   };
   // Data-route tests need an account in their own database and a valid session.
   // Registration and login exercise real password hashing in the account tests.
@@ -36,27 +43,29 @@ async function start(t) {
       email,
       'unused-in-data-tests',
     ]);
-    return { user: { id, name, email }, token: issueToken(id, SECRET) };
+    return { user: { id, name, email }, token: issueToken(id, SECRET, db.namespace) };
   };
   return { call, seedUser, db };
 }
 
-test('tokens: round trip, tamper, expiry, wrong secret', () => {
+test('tokens: round trip, tamper, expiry, wrong secret or database', () => {
   const now = 1_000_000;
-  const token = issueToken(42, SECRET, now);
-  assert.equal(verifyToken(token, SECRET, now + 1000), 42);
-  assert.equal(verifyToken(token, 'another-secret-another-secret-another', now), null);
-  assert.equal(verifyToken(token, SECRET, now + 8 * 24 * 3600 * 1000), null, 'expired');
+  const namespace = 'a'.repeat(32);
+  const token = issueToken(42, SECRET, namespace, now);
+  assert.equal(verifyToken(token, SECRET, namespace, now + 1000), 42);
+  assert.equal(verifyToken(token, 'another-secret-another-secret-another', namespace, now), null);
+  assert.equal(verifyToken(token, SECRET, 'b'.repeat(32), now), null);
+  assert.equal(verifyToken(token, SECRET, namespace, now + 8 * 24 * 3600 * 1000), null, 'expired');
   const [payload, signature] = token.split('.');
-  const forged = Buffer.from(JSON.stringify({ uid: 1, exp: now + 9e9 })).toString('base64url');
+  const forged = Buffer.from(JSON.stringify({ uid: 1, namespace, exp: now + 9e9 })).toString('base64url');
   assert.equal(
-    verifyToken(`${forged}.${signature}`, SECRET, now),
+    verifyToken(`${forged}.${signature}`, SECRET, namespace, now),
     null,
     'payload swapped under an old signature',
   );
-  assert.equal(verifyToken(`${payload}.`, SECRET, now), null);
-  assert.equal(verifyToken('7', SECRET, now), null, 'a bare user id is not a token');
-  assert.equal(verifyToken(undefined, SECRET, now), null);
+  assert.equal(verifyToken(`${payload}.`, SECRET, namespace, now), null);
+  assert.equal(verifyToken('7', SECRET, namespace, now), null, 'a bare user id is not a token');
+  assert.equal(verifyToken(undefined, SECRET, namespace, now), null);
 });
 
 test('resolveSecret refuses to start in production without a real secret', () => {
@@ -103,6 +112,7 @@ test('register and login: validation, duplicate, wrong password', async (t) => {
   const created = await call('POST', '/api/auth/register', { body: good });
   assert.equal(created.status, 201);
   assert.equal(created.json.data.user.email, 'asha@example.com');
+  assert.match(created.json.data.user.timerScope, /^[a-f0-9]{32}-1$/);
   const session = await call('GET', '/api/auth/me', { token: created.json.data.token });
   assert.equal(session.status, 200);
   assert.deepEqual(session.json.data.user, created.json.data.user);
@@ -125,12 +135,27 @@ test('register and login: validation, duplicate, wrong password', async (t) => {
     body: { email: 'asha@example.com', password: good.password },
   });
   assert.equal(login.status, 200);
+  assert.equal(login.json.data.user.timerScope, created.json.data.user.timerScope);
   const me = await call('GET', '/api/auth/me', { token: login.json.data.token });
   assert.equal(me.json.data.user.name, 'Asha');
 });
 
-test('every data route needs a valid token', async (t) => {
-  const { call } = await start(t);
+test('every data route needs a valid token issued for this database', async (t) => {
+  const first = await start(t);
+  const { call, seedUser } = await start(t);
+  const registered = await first.call('POST', '/api/auth/register', {
+    body: { name: 'reader', email: 'reader@example.com', password: 'temporary-api-test' },
+  });
+  assert.equal(registered.status, 201);
+  const { token, user } = registered.json.data;
+  const local = seedUser('reader');
+  assert.equal(user.id, local.user.id);
+  assert.equal((await first.call('GET', '/api/tasks', { token })).status, 200);
+  // Earlier releases signed only the account number and expiry.
+  const claims = { uid: user.id, exp: Date.now() + 60_000 };
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const legacy = payload + '.' + createHmac('sha256', SECRET).update(payload).digest('base64url');
+  const credentials = { missing: undefined, bare: '1', stale: token, legacy };
   for (const [method, path] of [
     ['GET', '/api/tasks'],
     ['POST', '/api/tasks'],
@@ -140,16 +165,11 @@ test('every data route needs a valid token', async (t) => {
     ['POST', '/api/pomodoro'],
     ['GET', '/api/auth/me'],
   ]) {
-    assert.equal(
-      (await call(method, path, { body: method === 'GET' ? undefined : {} })).status,
-      401,
-      `${method} ${path} without a token`,
-    );
-    assert.equal(
-      (await call(method, path, { token: '1', body: method === 'GET' ? undefined : {} })).status,
-      401,
-      `${method} ${path} with a bare user id`,
-    );
+    const body = method === 'GET' ? undefined : {};
+    for (const [kind, credential] of Object.entries(credentials)) {
+      const response = await call(method, path, { token: credential, body });
+      assert.equal(response.status, 401, `${method} ${path} with a ${kind} token`);
+    }
   }
 });
 
@@ -447,11 +467,19 @@ test('existing SQLite rows survive a repeatable migration', async (t) => {
   previous.exec(`CREATE TABLE pomodoro_sessions(id INTEGER PRIMARY KEY,user_id INTEGER,task_id INTEGER,started_at TEXT);
     INSERT INTO pomodoro_sessions VALUES (1,9,NULL,'2026-03-01T11:00:00Z');`);
   previous.close();
+  let scope, token;
   for (let i = 0; i < 2; i++) {
     const db = openDatabase(file);
     const row = db.get('SELECT user_id, client_id FROM pomodoro_sessions WHERE id = 1');
     assert.equal(row.user_id, 9);
     assert.equal(row.client_id, null);
+    if (i === 0) {
+      scope = db.timerScope(9);
+      token = issueToken(9, SECRET, db.namespace);
+    }
+    assert.equal(db.timerScope(9), scope);
+    assert.notEqual(db.timerScope(10), scope);
+    assert.equal(verifyToken(token, SECRET, db.namespace), 9);
     db.close();
   }
 });
@@ -470,4 +498,76 @@ test('account routes share a retry window and a rejected demo creates no data', 
   assert.ok(Number(denied.retryAfter) > 0 && Number(denied.retryAfter) <= 900);
   assert.equal(db.get('SELECT COUNT(*) AS total FROM users').total, 0);
   assert.equal((await call('GET', '/health')).status, 200);
+});
+
+test('an offline save for another database cannot be credited under a reused ID', async (t) => {
+  const first = await start(t);
+  const second = await start(t);
+  const { user } = first.seedUser('reader');
+  const { token } = second.seedUser('reader');
+  const body = {
+    session_type: 'work',
+    duration_minutes: 25,
+    started_at: '2026-03-01T11:00:00Z',
+    timer_scope: first.db.timerScope(user.id),
+  };
+  assert.equal((await second.call('POST', '/api/pomodoro', { token, body })).status, 409);
+  assert.equal(second.db.get('SELECT COUNT(*) AS n FROM pomodoro_sessions').n, 0);
+});
+
+test('older browser tabs must refresh before creating or opening an account', async (t) => {
+  const { call, db } = await start(t);
+  const body = { name: 'Reader', email: 'reader@example.test', password: 'temporary-api-test' };
+  const headers = { Origin: 'http://localhost:5173' };
+  const preflight = await call('OPTIONS', '/api/auth/register', {
+    headers: {
+      ...headers,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'Content-Type, Authorization',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), headers.Origin);
+  assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /Authorization/);
+  const expectRefresh = (response) => {
+    assert.equal(response.status, 409);
+    assert.match(response.json.message, /refresh/i);
+    assert.equal(response.json.data, undefined);
+  };
+  expectRefresh(await call('POST', '/api/auth/demo', { headers }));
+  expectRefresh(await call('POST', '/api/auth/register', { headers, body }));
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM users').n, 0);
+
+  const current = { headers, body: { ...body, supports_timer_scope: true } };
+  const created = await call('POST', '/api/auth/register', current);
+  assert.equal(created.status, 201);
+  assert.equal(created.headers.get('Access-Control-Allow-Origin'), headers.Origin);
+  expectRefresh(await call('POST', '/api/auth/login', { headers, body }));
+  const login = await call('POST', '/api/auth/login', current);
+  assert.equal(login.status, 200);
+  assert.deepEqual(login.json.data.user, created.json.data.user);
+  assert.equal((await call('POST', '/api/auth/demo', {
+    headers, body: { supports_timer_scope: true },
+  })).status, 201);
+});
+
+test('browser replays need the original scope and non-browser saves remain compatible', async (t) => {
+  const { call, db, seedUser } = await start(t);
+  const { token, user } = seedUser('reader');
+  const body = {
+    client_id: 'work-1000',
+    session_type: 'work',
+    duration_minutes: 25,
+    started_at: '2026-03-01T11:00:00Z',
+  };
+  const save = (headers, record) => call('POST', '/api/pomodoro', { token, headers, body: record });
+  for (const headers of [{ Origin: 'http://localhost:5173' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'same-origin' }]) {
+    assert.equal((await save(headers, body)).status, 409);
+    assert.equal((await save(headers, { ...body, timer_scope: db.timerScope(user.id + 1) })).status, 409);
+    assert.equal(db.get('SELECT COUNT(*) AS n FROM pomodoro_sessions').n, 0);
+  }
+  const scoped = { ...body, timer_scope: db.timerScope(user.id) };
+  assert.equal((await save({ Origin: 'http://localhost:5173' }, scoped)).status, 201);
+  assert.equal((await save({}, { ...body, client_id: 'integration-1000' })).status, 201);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM pomodoro_sessions').n, 2);
 });

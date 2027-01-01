@@ -11,7 +11,7 @@ import {
 import toast from 'react-hot-toast';
 import * as engine from './engine';
 import { getToken } from '../auth';
-import { flush, hasUnsaved, queue } from './pending';
+import { flush, hasUnsaved, pendingPrefix, queue } from './pending';
 
 interface Controls {
   timer: engine.Timer;
@@ -57,24 +57,32 @@ function chime() {
 }
 
 export function TimerProvider({
-  userId,
+  scope,
   token,
+  verifiedAttempt,
+  retry,
   children,
 }: {
-  userId: number;
+  scope: string;
   token: string;
+  verifiedAttempt: number | 'offline';
+  retry: () => void;
   children: ReactNode;
 }) {
-  const key = 'tasktrackr:timer:' + userId;
+  const key = 'tasktrackr:timer:' + scope;
   const [timer, setTimer] = useState(() => load(key));
   const [now, setNow] = useState(Date.now);
   const active = useRef(timer);
   const [unsaved, setUnsaved] = useState(false);
-  const retry = useCallback(() => {
-    flush(userId, token)
+  useEffect(() => {
+    if (verifiedAttempt === 'offline') {
+      setUnsaved(hasUnsaved(scope));
+      return;
+    }
+    flush(scope, token)
       .then(setUnsaved)
       .catch(() => setUnsaved(true));
-  }, [userId, token]);
+  }, [scope, token, verifiedAttempt]);
 
   const commit = useCallback(
     (next: engine.Timer) => {
@@ -97,7 +105,8 @@ export function TimerProvider({
       const { state, session } = engine.finish(current, Date.now(), { completed });
       if (session) {
         try {
-          queue(userId, session);
+          queue(scope, session);
+          if (verifiedAttempt === 'offline') setUnsaved(true);
         } catch {
           toast.error('Storage is full. Your session could not be recorded.');
         }
@@ -111,7 +120,7 @@ export function TimerProvider({
         );
       }
     },
-    [commit, retry, userId, token],
+    [commit, retry, scope, token, verifiedAttempt],
   );
 
   useEffect(() => {
@@ -121,19 +130,14 @@ export function TimerProvider({
         setTimer(active.current);
         setNow(Date.now());
       }
-      if (event.key?.startsWith('tasktrackr:pending:' + userId + ':') && !event.newValue) {
-        setUnsaved(hasUnsaved(userId));
+      if (event.key?.startsWith(pendingPrefix(scope)) && !event.newValue) {
+        setUnsaved(hasUnsaved(scope));
         window.dispatchEvent(new Event('tasksStale'));
       }
     }
-    retry();
-    window.addEventListener('online', retry);
     window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener('online', retry);
-      window.removeEventListener('storage', sync);
-    };
-  }, [key, userId, retry]);
+    return () => window.removeEventListener('storage', sync);
+  }, [key, scope]);
 
   useEffect(() => {
     if (timer.status !== 'running') return;

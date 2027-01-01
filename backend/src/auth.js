@@ -1,10 +1,9 @@
 import crypto from 'node:crypto';
 
 /*
- * Session tokens. A token is `<payload>.<signature>`: the payload is the user
- * id and an expiry, and the signature is an HMAC of it under a secret only the
- * server knows. The server can therefore trust the user id inside a token
- * without storing sessions, and a client cannot forge one for another user.
+ * A session token contains the database identifier, user ID and expiry.
+ * The HMAC covers all three so a new database can safely reuse numeric IDs
+ * even when the deployment keeps the same signing secret.
  */
 
 const TOKEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -26,17 +25,15 @@ export function resolveSecret(env = process.env) {
 const sign = (payload, secret) =>
   crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 
-/** @param {number} userId @param {string} secret */
-export function issueToken(userId, secret, now = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: now + TOKEN_LIFETIME_MS })).toString(
-    'base64url',
-  );
+/** @param {number} userId @param {string} secret @param {string} namespace */
+export function issueToken(userId, secret, namespace, now = Date.now()) {
+  const claims = { uid: userId, namespace, exp: now + TOKEN_LIFETIME_MS };
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
   return `${payload}.${sign(payload, secret)}`;
 }
 
-/** The user id a token was issued for, or null if it is malformed, forged or expired. */
-/** @param {unknown} token @param {string} secret @returns {number|null} */
-export function verifyToken(token, secret, now = Date.now()) {
+/** @param {unknown} token @param {string} secret @param {string} namespace @returns {number|null} */
+export function verifyToken(token, secret, namespace, now = Date.now()) {
   if (typeof token !== 'string') return null;
   const [payload, signature, extra] = token.split('.');
   if (!payload || !signature || extra !== undefined) return null;
@@ -46,7 +43,9 @@ export function verifyToken(token, secret, now = Date.now()) {
   // timingSafeEqual: comparing signatures must not leak how many characters matched.
   if (given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    const { uid, exp, namespace: issuedFor } = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    // Older tokens have no database identity. They need a fresh sign-in.
+    if (typeof issuedFor !== 'string' || issuedFor !== namespace) return null;
     return Number.isInteger(uid) && typeof exp === 'number' && exp > now ? uid : null;
   } catch {
     return null;
@@ -54,17 +53,25 @@ export function verifyToken(token, secret, now = Date.now()) {
 }
 
 /** Express middleware: reject the request unless it carries a valid token; sets req.userId. */
-/** @param {string} secret @returns {import("express").RequestHandler} */
-export function requireAuth(secret) {
+/** @param {string} secret @param {string} namespace @returns {import("express").RequestHandler} */
+export function requireAuth(secret, namespace) {
   return (req, res, next) => {
     const header = req.get('authorization') || '';
-    const userId = verifyToken(header.startsWith('Bearer ') ? header.slice(7) : null, secret);
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const userId = verifyToken(token, secret, namespace);
     if (userId === null) {
       return res.status(401).json({ status: 'error', message: 'Sign in to continue' });
     }
     req.userId = userId;
     next();
   };
+}
+
+// Browser metadata only selects the compatibility checks for older clients.
+// It cannot authenticate a caller or establish ownership of a timer.
+/** @param {import("express").Request} req */
+export function isBrowserRequest(req) {
+  return req.get('Origin') !== undefined || req.get('Sec-Fetch-Site') !== undefined;
 }
 
 /**

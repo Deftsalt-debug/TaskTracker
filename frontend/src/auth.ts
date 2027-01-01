@@ -1,30 +1,40 @@
 import type { Login, Profile } from './domain';
 
+// Store the pair atomically without changing the keys watched by older tabs.
+export const SESSION_KEY = 'tasktrackr:auth:v2';
+
+function validProfile(user: Profile) {
+  return (
+    Number.isSafeInteger(user?.id) &&
+    typeof user.name === 'string' &&
+    typeof user.email === 'string' &&
+    typeof user.timerScope === 'string' &&
+    /^[a-f0-9]{32}-[1-9]\d*$/.test(user.timerScope) &&
+    user.timerScope.endsWith('-' + user.id)
+  );
+}
+
+export function getSession(): Login | null {
+  try {
+    const session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null');
+    if (typeof session?.token !== 'string' || !session.token || !validProfile(session.user)) return null;
+    return session;
+  } catch {
+    return null;
+  }
+}
+
 export function getToken() {
-  try {
-    return localStorage.getItem('token');
-  } catch {
-    return null;
-  }
+  return getSession()?.token ?? null;
 }
 
-export function getUser(): Profile | null {
-  try {
-    const user = JSON.parse(localStorage.getItem('user') ?? 'null');
-    return user && Number.isSafeInteger(user.id) && typeof user.name === 'string' ? user : null;
-  } catch {
-    return null;
-  }
-}
-
-export function signIn({ user, token }: Login) {
-  localStorage.setItem('user', JSON.stringify(user));
-  localStorage.setItem('token', token);
+export function signIn(session: Login) {
+  if (!validProfile(session.user)) throw new Error('Missing workspace identity');
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   window.dispatchEvent(new Event('authChange'));
 }
 
 export function signOut() {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
+  localStorage.removeItem(SESSION_KEY);
   window.dispatchEvent(new Event('authChange'));
 }

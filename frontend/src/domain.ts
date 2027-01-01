@@ -19,5 +19,5 @@ export interface Task {
   completed_at: string | null;
 }
 export type TaskDraft = Partial<Task> & Pick<Task, 'category'>;
-export type Profile = { id: number; name: string; email: string };
+export type Profile = { id: number; name: string; email: string; timerScope: string };
 export type Login = { token: string; user: Profile };

@@ -12,7 +12,8 @@ export default function AuthPage({ registering }: { registering: boolean }) {
   async function enter(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (busy) return;
-    const body = event ? Object.fromEntries(new FormData(event.currentTarget)) : undefined;
+    const fields = event ? Object.fromEntries(new FormData(event.currentTarget)) : {};
+    const body = { ...fields, supports_timer_scope: true };
     setBusy(event ? 'form' : 'demo');
     setError('');
     try {

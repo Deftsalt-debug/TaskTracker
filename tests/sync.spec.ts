@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SESSION_KEY } from '../frontend/src/auth.ts';
 
 test('a reconnect refreshes each tab once per burst and keeps failed saves for retry', async ({
   page,
@@ -32,14 +33,16 @@ test('a reconnect refreshes each tab once per burst and keeps failed saves for r
     }
     return route.continue();
   });
-  await page.evaluate(() => {
-    const prefix = 'tasktrackr:pending:' + JSON.parse(localStorage.user).id + ':';
+  await page.evaluate((sessionKey) => {
+    const { timerScope } = JSON.parse(localStorage[sessionKey]).user;
+    const prefix = 'tasktrackr:pending:' + timerScope + ':';
     for (let i = 1; i <= 5; i++) {
       const start = Date.now() - i * 60_000;
       const key = 'work-' + start;
       localStorage.setItem(
         prefix + key,
         JSON.stringify({
+          timer_scope: timerScope,
           client_id: key,
           task_id: null,
           session_type: 'work',
@@ -51,7 +54,7 @@ test('a reconnect refreshes each tab once per burst and keeps failed saves for r
       );
     }
     window.dispatchEvent(new Event('online'));
-  });
+  }, SESSION_KEY);
   await expect(page.getByRole('alert')).toContainText('waiting to sync');
   await page.clock.runFor(500);
   await checkSessions(16);

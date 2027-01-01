@@ -10,6 +10,14 @@ import { fileURLToPath } from 'node:url';
  */
 
 const SCHEMA = `
+  -- A fresh database can reuse every numeric user ID, including the first demo user's.
+  CREATE TABLE IF NOT EXISTS timer_namespace (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    value TEXT NOT NULL
+  );
+  INSERT INTO timer_namespace (singleton, value) VALUES (1, lower(hex(randomblob(16))))
+    ON CONFLICT(singleton) DO NOTHING;
+
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -101,7 +109,12 @@ export function openDatabase(file = process.env.DATABASE_PATH || DEFAULT_DB_PATH
     );
   });
 
+  const namespace = sqlite.prepare('SELECT value FROM timer_namespace WHERE singleton = 1').get()?.value;
+  if (typeof namespace !== 'string') throw new Error('Missing timer namespace');
   return {
+    namespace,
+    /** @param {number} userId */
+    timerScope: (userId) => namespace + '-' + userId,
     transaction,
     /** @param {string} sql @param {import('./types').Params} [params] */
     run(sql, params = []) {
