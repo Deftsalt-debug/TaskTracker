@@ -137,7 +137,7 @@ test('a timer resumes after refresh and a failed completion sync credits one ses
   await page.route('**/api/pomodoro', (route) => route.abort(), { times: 1 });
   // Simulate reopening the tab just after the deadline without waiting a real minute.
   await page.evaluate(() => {
-    const key = 'tasktrackr:timer:' + JSON.parse(localStorage.user).id;
+    const key = 'tasktrackr:timer:' + JSON.parse(localStorage.user).timerScope;
     const timer = JSON.parse(localStorage[key]);
     localStorage[key] = JSON.stringify({
       ...timer,

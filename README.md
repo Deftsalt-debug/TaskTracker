@@ -23,7 +23,9 @@ The timer follows its deadline across tabs and reloads. Length edits apply to th
 
 `npm run build && npm start` serves the app and API at [127.0.0.1:8080](http://127.0.0.1:8080). Set `HOST` and `PORT` to change the listener. In dev, Vite proxies `/api` to `VITE_API_TARGET` or the default listener. `CORS_ORIGIN` accepts a comma-separated allowlist.
 
-- Back up `backend/data/tasktrackr.db` or your `DATABASE_PATH` before upgrading. Startup adds the session retry key and indexes. The older unscoped browser timer is left untouched. Each user starts a fresh timer.
+- Back up `backend/data/tasktrackr.db` or your `DATABASE_PATH` before upgrading. Startup adds the session retry key, indexes and a persistent database identifier. Sign in again after upgrading from a release that issued tokens without this identifier. Old demo sessions require a new demo.
+- Timers and pending saves follow your account across sign-ins. A new database starts a fresh timer even if it reuses an account number and the server keeps the same signing secret. Copying the database also copies its identity.
+- The browser checks the workspace on reload and before syncing. When the API is unreachable, a previously identified workspace can still keep time and queue saves. A different database requires a fresh sign-in. The original records stay in browser storage for the original workspace. Older unscoped and number-only records stay untouched because the app cannot identify their owner.
 - Set a persistent random `SESSION_SECRET` of at least 32 characters with `NODE_ENV=production`. Development uses a temporary key by default. Tokens last seven days. Serve over HTTPS on a trusted origin because scripts on the origin can read the token and pending sessions in local storage.
 - The sign-in limiter is per process. Review demo retention and proxy settings before a public deployment.
 

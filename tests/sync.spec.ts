@@ -33,13 +33,15 @@ test('a reconnect refreshes each tab once per burst and keeps failed saves for r
     return route.continue();
   });
   await page.evaluate(() => {
-    const prefix = 'tasktrackr:pending:' + JSON.parse(localStorage.user).id + ':';
+    const { timerScope } = JSON.parse(localStorage.user);
+    const prefix = 'tasktrackr:pending:' + timerScope + ':';
     for (let i = 1; i <= 5; i++) {
       const start = Date.now() - i * 60_000;
       const key = 'work-' + start;
       localStorage.setItem(
         prefix + key,
         JSON.stringify({
+          timer_scope: timerScope,
           client_id: key,
           task_id: null,
           session_type: 'work',

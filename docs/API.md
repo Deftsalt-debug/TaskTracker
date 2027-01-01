@@ -13,6 +13,12 @@ All routes except the three under "Accounts" that create a session need an `Auth
 | `POST` | `/auth/demo` | none | `201` with a new throwaway user, sample data, and a token |
 | `GET` | `/auth/me` | | `data.user` for the token |
 
+Each user profile includes a `timerScope` for browser storage. It pairs the database's 32 lowercase hexadecimal digits with the user ID, separated by a hyphen. It stays stable across sign-ins to that account and changes for a fresh database. Clients should store the value returned by the server and send it back unchanged.
+
+Tokens are bound to the issuing database. Every protected route returns `401` for a token from another database or an older token that lacks the database identifier. Sign in again or start a new demo. Restarting with the same database and signing secret preserves current tokens until expiry.
+
+Before replaying an offline queue, fetch `/auth/me` and check that the returned `timerScope` matches the original workspace. Leave unsent records with their original account if the check fails.
+
 The three POST routes share a limit of 20 requests per 15 minutes per address (`429` beyond it).
 
 ## Tasks
@@ -32,10 +38,12 @@ Setting `category` to `completed` sets `is_completed` and `completed_at`. Any ot
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| `POST` | `/pomodoro` | `session_type` (`work`, `short_break`, `long_break`), `duration_minutes` (1–600), `started_at`, optional `ended_at`, `task_id`, `completed`, `notes`, `client_id` | `201` with `session_id`, and `task` when a task's count changed |
+| `POST` | `/pomodoro` | `session_type` (`work`, `short_break`, `long_break`), `duration_minutes` (1–600), `started_at`, optional `ended_at`, `task_id`, `completed`, `notes`, `client_id`, `timer_scope` | `201` with `session_id`, and `task` when a task's count changed |
 | `GET` | `/pomodoro` | | `data`: up to 200 sessions from an optional nonnegative `offset`, newest first, with `task_title` and `task_category`, plus `count` and `totals` |
 
 A completed `work` session with a `task_id` adds one to that task's `completed_pomodoros`, raising `estimated_pomodoros` if needed.
+
+Offline clients can include the account's original `timerScope` as `timer_scope` in a session POST. A mismatch returns 409 without saving the session. Older callers can still omit this field.
 
 Use ordered ISO timestamps including the time zone. Supply a stable per-account `client_id` of 1–100 ASCII letters, digits, dots, underscores, colons or hyphens for safe retries. A replay returns 200 with the original ID. Reusing a key for different session data can return 409. Requests without a key always create a row.
 

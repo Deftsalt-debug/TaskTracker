@@ -8,10 +8,18 @@ export function getToken() {
   }
 }
 
+// A cached profile from before scoped storage can still have a valid session.
+export function validScope(user: Profile) {
+  return typeof user.timerScope === 'string' && /^[a-f0-9]{32}-[1-9]\d*$/.test(user.timerScope)
+    && user.timerScope.endsWith('-' + user.id);
+}
+
 export function getUser(): Profile | null {
   try {
     const user = JSON.parse(localStorage.getItem('user') ?? 'null');
-    return user && Number.isSafeInteger(user.id) && typeof user.name === 'string' ? user : null;
+    if (!user || !Number.isSafeInteger(user.id) || typeof user.name !== 'string') return null;
+    if (!validScope(user)) delete user.timerScope;
+    return user;
   } catch {
     return null;
   }

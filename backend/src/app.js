@@ -16,15 +16,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** @param {import("express").Response} res @param {number} status @param {string} message */
 const fail = (res, status, message) => res.status(status).json({ status: 'error', message });
-/** @param {import("./types").Credentials} user */
-const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email });
 /** @param {Record<string,unknown>} task */
 const formatTask = (task) => ({ ...task, is_completed: Boolean(task.is_completed) });
 
 /** @param {{db: import('./types').Database, secret: string, corsOrigin?: string, quiet?:boolean}} options */
 export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, quiet = false }) {
   const app = express();
-  const auth = requireAuth(secret);
+  const auth = requireAuth(secret, db.namespace);
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
@@ -69,6 +67,14 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
   // ---- Accounts -----------------------------------------------------------
 
   const authLimit = rateLimit();
+  /** @typedef {Pick<import('./types').Credentials, 'id' | 'name' | 'email'>} Account */
+  /** @param {Account} user */
+  const publicUser = ({ id, name, email }) => ({ id, name, email, timerScope: db.timerScope(id) });
+  /** @param {Account} account */
+  const session = (account) => ({
+    user: publicUser(account),
+    token: issueToken(account.id, secret, db.namespace),
+  });
 
   app.post('/api/auth/register', authLimit, async (req, res) => {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
@@ -89,14 +95,11 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
       [name, email, hash],
     );
     if (!changes) return fail(res, 409, 'Email already registered');
-    const user = { id, name, email };
-    res
-      .status(201)
-      .json({
-        status: 'success',
-        message: 'Account created',
-        data: { user, token: issueToken(id, secret) },
-      });
+    res.status(201).json({
+      status: 'success',
+      message: 'Account created',
+      data: session({ id, name, email }),
+    });
   });
 
   app.post('/api/auth/login', authLimit, async (req, res) => {
@@ -114,7 +117,7 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
     res.json({
       status: 'success',
       message: 'Login successful',
-      data: { user: publicUser(user), token: issueToken(user.id, secret) },
+      data: session(user),
     });
   });
 
@@ -131,19 +134,19 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
       seedDemoData(db, created.id);
       return created.id;
     });
-    res
-      .status(201)
-      .json({
-        status: 'success',
-        message: 'Demo workspace created',
-        data: { user: { id, name: 'Demo user', email }, token: issueToken(id, secret) },
-      });
+    res.status(201).json({
+      status: 'success',
+      message: 'Demo workspace created',
+      data: session({ id, name: 'Demo user', email }),
+    });
   });
 
   app.get('/api/auth/me', auth, (req, res) => {
-    const user = db.get('SELECT id, name, email FROM users WHERE id = ?', [req.userId]);
+    const user = /** @type {Account | undefined} */ (
+      db.get('SELECT id, name, email FROM users WHERE id = ?', [req.userId])
+    );
     if (!user) return fail(res, 401, 'Sign in to continue');
-    res.json({ status: 'success', data: { user } });
+    res.json({ status: 'success', data: { user: publicUser(user) } });
   });
 
   // ---- Tasks: every query is scoped to the signed-in user ------------------
