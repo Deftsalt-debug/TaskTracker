@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { getToken, getUser, signIn, signOut, validScope } from './auth';
+import { SESSION_KEY, getSession, getToken, signOut } from './auth';
 import api from './api/axiosInstance';
 import type { Login } from './domain';
 import { TaskProvider } from './tasks';
@@ -13,14 +13,8 @@ import TasksPage from './pages/TasksPage';
 import FocusPage from './pages/FocusPage';
 import HistoryPage from './pages/HistoryPage';
 
-function account() {
-  const user = getUser(),
-    token = getToken();
-  return user && token ? { user, token } : null;
-}
-
 export default function App() {
-  const [session, setSession] = useState(account);
+  const [session, setSession] = useState(getSession);
   const [attempt, setAttempt] = useState(0);
   const [verifiedAttempt, setVerifiedAttempt] = useState<'checking' | 'offline' | number>('checking');
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
@@ -39,14 +33,12 @@ export default function App() {
         const user = data.data?.user;
         if (
           !user ||
-          !validScope(user) ||
           user.id !== cached.id ||
           user.email !== cached.email ||
-          (cached.timerScope && cached.timerScope !== user.timerScope)
+          cached.timerScope !== user.timerScope
         ) {
           return signOut();
         }
-        if (!cached.timerScope) return signIn({ user, token });
         setVerifiedAttempt(attempt);
       })
       .catch((error) => {
@@ -62,10 +54,10 @@ export default function App() {
   useEffect(() => {
     const change = () => {
       setVerifiedAttempt('checking');
-      setSession(account());
+      setSession(getSession());
     };
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key === 'token' || event.key === 'user') change();
+      if (!event.key || event.key === SESSION_KEY) change();
     };
     window.addEventListener('online', retry);
     window.addEventListener('storage', onStorage);
@@ -77,13 +69,10 @@ export default function App() {
     };
   }, [retry]);
   const scope = session?.user.timerScope;
-  const ready = scope && verifiedAttempt !== 'checking';
-  if (session && !ready) {
-    const failed = verifiedAttempt === 'offline';
+  if (session && verifiedAttempt === 'checking') {
     return (
       <main className="wrap">
-        <p role="status">{failed ? 'Connect to restore your workspace.' : 'Restoring your workspace…'}</p>
-        {failed && <button onClick={() => { setVerifiedAttempt('checking'); retry(); }}>Retry</button>}
+        <p role="status">Restoring your workspace…</p>
         <button onClick={signOut}>Sign out</button>
       </main>
     );
@@ -91,7 +80,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Toaster position="bottom-center" toastOptions={{ duration: 2600 }} />
-      {session && ready ? (
+      {session && scope && verifiedAttempt !== 'checking' ? (
         <TaskProvider key={session.token}>
           <TimerProvider
             key={scope}

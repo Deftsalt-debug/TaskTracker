@@ -33,7 +33,7 @@ export async function flush(scope: string, token: string) {
     pending.add(key);
     try {
       const data = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (!data) continue;
+      if (data?.timer_scope !== scope) continue;
       const config = { headers: { Authorization: 'Bearer ' + token } };
       try {
         await api.post('/pomodoro', data, config);

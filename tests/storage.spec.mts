@@ -4,6 +4,9 @@ import { createServer } from 'node:http';
 import { createApp } from '../backend/src/app.js';
 import { openDatabase } from '../backend/src/db.js';
 
+// Pin the versioned storage contract independently of the running client.
+const SESSION_KEY = 'tasktrackr:auth:v2';
+
 function countSessionWrites(page: Page) {
   let writes = 0;
   page.on('request', (req) => {
@@ -40,15 +43,15 @@ async function checkDatabaseSwap(page: Page, transition: (typeof transitions)[nu
       await page.getByLabel('Password').fill(account.password);
       await button(register ? 'Create account' : 'Sign in').click();
       await page.getByRole('link', { name: 'Focus', exact: true }).click();
-      expect(await page.evaluate(() => JSON.parse(localStorage.user).id)).toBe(1);
+      expect(await page.evaluate((key) => JSON.parse(localStorage[key]).user.id, SESSION_KEY)).toBe(1);
     };
     const signOut = async () => {
       await button('Sign out').click();
       await expect(button('Sign in')).toBeVisible();
     };
-    const saved = () => page.evaluate(() =>
-      Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith('tasktrackr:'))),
-    );
+    const saved = () => page.evaluate(() => Object.fromEntries(
+      Object.entries(localStorage).filter(([key]) => /^tasktrackr:(timer|pending):/.test(key)),
+    ));
     await signIn(true);
     await page.route('**/api/pomodoro', (route) => route.abort(), { times: 1 });
     await button('Start').click();
@@ -77,7 +80,7 @@ async function checkDatabaseSwap(page: Page, transition: (typeof transitions)[nu
     if (transition === 'reconnect') await page.evaluate(() => window.dispatchEvent(new Event('online')));
     if (transition === 'manual retry') await button('Retry now').click();
     await expect(button('Sign in')).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+    expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
     expect(await saved()).toEqual(prior);
     await signIn(false);
     await expect(page.getByRole('timer')).toHaveText('25:00');
@@ -108,15 +111,16 @@ test('a valid session cannot claim a different cached workspace', async ({ page 
   await page.goto('/');
   await page.getByRole('button', { name: 'Open demo workspace' }).click();
   await page.getByRole('link', { name: 'Focus', exact: true }).click();
-  const key = await page.evaluate(() => {
-    const user = JSON.parse(localStorage.user);
+  const key = await page.evaluate((sessionKey) => {
+    const session = JSON.parse(localStorage[sessionKey]);
+    const { user } = session;
     const first = user.timerScope.startsWith('0') ? '1' : '0';
     user.timerScope = first + user.timerScope.slice(1);
-    localStorage.user = JSON.stringify(user);
+    localStorage[sessionKey] = JSON.stringify(session);
     const key = 'tasktrackr:pending:' + user.timerScope + ':work-1';
     localStorage.setItem(key, '{}');
     return key;
-  });
+  }, SESSION_KEY);
   const writes = countSessionWrites(page);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
@@ -124,33 +128,35 @@ test('a valid session cannot claim a different cached workspace', async ({ page 
   expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('{}');
 });
 
-test('a current token upgrades an old profile without claiming numeric timer data', async ({ page }) => {
+test('new tabs isolate sign-ins from old tabs and only sync their own offline work', async ({ page, context }) => {
+  // Leave a page on the same origin with the previous release's storage contract.
+  const old = await context.newPage();
+  await old.goto('/health');
+  const legacy = await old.evaluate(() => {
+    const records = {
+      token: 'previous-release-session',
+      user: JSON.stringify({ id: 1, name: 'Reader', email: 'reader@example.test' }),
+      'tasktrackr:timer': '{"phase":"long_break"}',
+      'tasktrackr:timer:1': '{"phase":"short_break"}',
+      'tasktrackr:pending:1:work-1': '{"session_type":"work"}',
+    };
+    for (const [key, value] of Object.entries(records)) localStorage.setItem(key, value);
+    return records;
+  });
+  const writes = countSessionWrites(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open demo workspace' }).click();
   await page.getByRole('link', { name: 'Focus', exact: true }).click();
-  const legacy = await page.evaluate(() => {
-    const { id, name, email } = JSON.parse(localStorage.user);
-    localStorage.user = JSON.stringify({ id, name, email });
-    const old = {
-      'tasktrackr:timer': '{"phase":"long_break"}',
-      ['tasktrackr:timer:' + id]: '{"phase":"short_break"}',
-      ['tasktrackr:pending:' + id + ':work-1']: '{"session_type":"work"}',
-    };
-    for (const [key, value] of Object.entries(old)) localStorage.setItem(key, value);
-    return old;
-  });
-  const writes = countSessionWrites(page);
-  await page.route('**/api/auth/me', (route) => route.abort(), { times: 1 });
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.getByRole('timer')).toHaveText('25:00');
   await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Pause' }).click();
   expect(writes()).toBe(0);
-  const current = await page.evaluate(() => ({ ...localStorage }));
-  expect(current).toMatchObject(legacy);
-  expect(JSON.parse(current.user).timerScope).toBeTruthy();
+  expect(await old.evaluate(() => ({ ...localStorage }))).toMatchObject(legacy);
+  // A sign-out from an older tab cannot replace or clear a current session.
+  await old.evaluate(() => {
+    localStorage.removeItem('user');
+    localStorage.removeItem('token');
+  });
 
   // An already scoped timer remains usable when the API cannot be reached.
   await page.route('**/api/**', (route) => route.abort());
@@ -163,18 +169,41 @@ test('a current token upgrades an old profile without claiming numeric timer dat
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.getByRole('button', { name: 'Retry now' })).toHaveCount(0);
   expect(writes()).toBe(1);
-  expect(await page.evaluate(() => ({ ...localStorage }))).toMatchObject(legacy);
+  for (const [key, value] of Object.entries(legacy)) {
+    if (key.startsWith('tasktrackr:')) {
+      expect(await old.evaluate((key) => localStorage.getItem(key), key)).toBe(value);
+    }
+  }
 });
 
-test('an expired legacy sign-in returns to login and leaves old saves alone', async ({ page }) => {
+test('an old browser sign-in is asked to refresh before opening a timer', async ({ page }) => {
   await page.goto('/');
-  await page.evaluate(() => {
-    localStorage.user = JSON.stringify({ id: 1, name: 'Reader', email: 'reader@example.test' });
-    localStorage.token = 'expired-test-session';
-    localStorage.setItem('tasktrackr:pending:1:work-1', 'old save');
-  });
+  // Send the previous demo request, which declared no support for scoped timers.
+  await page.route('**/api/auth/demo', (route) => route.continue({ postData: '{}' }));
+  await page.getByRole('button', { name: 'Open demo workspace' }).click();
+  await expect(page.getByRole('alert')).toContainText('Refresh this tab');
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
+});
+
+test('a queue key alone cannot establish ownership of an unscoped save', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open demo workspace' }).click();
+  await page.getByRole('link', { name: 'Focus', exact: true }).click();
+  const key = await page.evaluate((sessionKey) => {
+    const { user } = JSON.parse(localStorage[sessionKey]);
+    const key = 'tasktrackr:pending:' + user.timerScope + ':work-1';
+    localStorage.setItem(key, JSON.stringify({
+      client_id: 'work-1',
+      session_type: 'work',
+      duration_minutes: 25,
+      started_at: '2026-03-01T11:00:00Z',
+    }));
+    return key;
+  }, SESSION_KEY);
+  const writes = countSessionWrites(page);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
-  expect(await page.evaluate(() => localStorage.getItem('tasktrackr:pending:1:work-1'))).toBe('old save');
+  await expect(page.getByRole('button', { name: 'Retry now' })).toBeVisible();
+  expect(writes()).toBe(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeTruthy();
 });

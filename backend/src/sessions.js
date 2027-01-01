@@ -1,4 +1,5 @@
 import { timestamp, wholeNumber } from './validation.js';
+import { isBrowserRequest } from './auth.js';
 
 /**
  * @param {import('express').Express} app
@@ -10,6 +11,8 @@ export function addSessionRoutes(app, db, auth) {
     /** @param {string} message @param {number} [code] */
     const fail = (message, code = 400) => res.status(code).json({ status: 'error', message });
     // A queued write may outlive the database even when the signing secret persists.
+    if (isBrowserRequest(req) && req.body.timer_scope === undefined)
+      return fail('Refresh this tab before saving a timer session.', 409);
     if (req.body.timer_scope !== undefined && req.body.timer_scope !== db.timerScope(req.userId))
       return fail('This timer belongs to another workspace', 409);
     const { task_id, session_type, started_at, ended_at, completed, notes, client_id } = req.body;

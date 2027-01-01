@@ -17,16 +17,22 @@ async function start(t) {
     db.close();
   });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, path, { token, body } = {}) => {
+  const call = async (method, path, { token, body, headers } = {}) => {
     const res = await fetch(base + path, {
       method,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
       ...(method !== 'GET' && body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: res.status, json: await res.json(), retryAfter: res.headers.get('Retry-After') };
+    return {
+      status: res.status,
+      json: res.status === 204 ? null : await res.json(),
+      headers: res.headers,
+      retryAfter: res.headers.get('Retry-After'),
+    };
   };
   // Data-route tests need an account in their own database and a valid session.
   // Registration and login exercise real password hashing in the account tests.
@@ -507,4 +513,61 @@ test('an offline save for another database cannot be credited under a reused ID'
   };
   assert.equal((await second.call('POST', '/api/pomodoro', { token, body })).status, 409);
   assert.equal(second.db.get('SELECT COUNT(*) AS n FROM pomodoro_sessions').n, 0);
+});
+
+test('older browser tabs must refresh before creating or opening an account', async (t) => {
+  const { call, db } = await start(t);
+  const body = { name: 'Reader', email: 'reader@example.test', password: 'temporary-api-test' };
+  const headers = { Origin: 'http://localhost:5173' };
+  const preflight = await call('OPTIONS', '/api/auth/register', {
+    headers: {
+      ...headers,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'Content-Type, Authorization',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), headers.Origin);
+  assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /Authorization/);
+  const expectRefresh = (response) => {
+    assert.equal(response.status, 409);
+    assert.match(response.json.message, /refresh/i);
+    assert.equal(response.json.data, undefined);
+  };
+  expectRefresh(await call('POST', '/api/auth/demo', { headers }));
+  expectRefresh(await call('POST', '/api/auth/register', { headers, body }));
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM users').n, 0);
+
+  const current = { headers, body: { ...body, supports_timer_scope: true } };
+  const created = await call('POST', '/api/auth/register', current);
+  assert.equal(created.status, 201);
+  assert.equal(created.headers.get('Access-Control-Allow-Origin'), headers.Origin);
+  expectRefresh(await call('POST', '/api/auth/login', { headers, body }));
+  const login = await call('POST', '/api/auth/login', current);
+  assert.equal(login.status, 200);
+  assert.deepEqual(login.json.data.user, created.json.data.user);
+  assert.equal((await call('POST', '/api/auth/demo', {
+    headers, body: { supports_timer_scope: true },
+  })).status, 201);
+});
+
+test('browser replays need the original scope and non-browser saves remain compatible', async (t) => {
+  const { call, db, seedUser } = await start(t);
+  const { token, user } = seedUser('reader');
+  const body = {
+    client_id: 'work-1000',
+    session_type: 'work',
+    duration_minutes: 25,
+    started_at: '2026-03-01T11:00:00Z',
+  };
+  const save = (headers, record) => call('POST', '/api/pomodoro', { token, headers, body: record });
+  for (const headers of [{ Origin: 'http://localhost:5173' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'same-origin' }]) {
+    assert.equal((await save(headers, body)).status, 409);
+    assert.equal((await save(headers, { ...body, timer_scope: db.timerScope(user.id + 1) })).status, 409);
+    assert.equal(db.get('SELECT COUNT(*) AS n FROM pomodoro_sessions').n, 0);
+  }
+  const scoped = { ...body, timer_scope: db.timerScope(user.id) };
+  assert.equal((await save({ Origin: 'http://localhost:5173' }, scoped)).status, 201);
+  assert.equal((await save({}, { ...body, client_id: 'integration-1000' })).status, 201);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM pomodoro_sessions').n, 2);
 });

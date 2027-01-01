@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { SESSION_KEY } from '../frontend/src/auth.ts';
 
 const title = 'Submit operating systems lab report';
 const enter = async (page: Page) => {
@@ -136,15 +137,15 @@ test('a timer resumes after refresh and a failed completion sync credits one ses
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   await page.route('**/api/pomodoro', (route) => route.abort(), { times: 1 });
   // Simulate reopening the tab just after the deadline without waiting a real minute.
-  await page.evaluate(() => {
-    const key = 'tasktrackr:timer:' + JSON.parse(localStorage.user).timerScope;
+  await page.evaluate((sessionKey) => {
+    const key = 'tasktrackr:timer:' + JSON.parse(localStorage[sessionKey]).user.timerScope;
     const timer = JSON.parse(localStorage[key]);
     localStorage[key] = JSON.stringify({
       ...timer,
       startedAt: Date.now() - 61_000,
       endsAt: Date.now() - 1000,
     });
-  });
+  }, SESSION_KEY);
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('waiting to sync');
   await expect(page.getByRole('button', { name: 'Short break' })).toHaveAttribute(

@@ -67,6 +67,13 @@ export function requireAuth(secret, namespace) {
   };
 }
 
+// Browser metadata only selects the compatibility checks for older clients.
+// It cannot authenticate a caller or establish ownership of a timer.
+/** @param {import("express").Request} req */
+export function isBrowserRequest(req) {
+  return req.get('Origin') !== undefined || req.get('Sec-Fetch-Site') !== undefined;
+}
+
 /**
  * A small in-memory limiter for the sign-in routes, so a password cannot be
  * guessed at machine speed. Counts attempts per client address in a window.

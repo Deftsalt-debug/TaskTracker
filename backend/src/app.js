@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { issueToken, rateLimit, requireAuth } from './auth.js';
+import { isBrowserRequest, issueToken, rateLimit, requireAuth } from './auth.js';
 import { seedDemoData } from './demo.js';
 
 import { readTaskFields, wholeNumber } from './validation.js';
@@ -66,6 +66,13 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
 
   // ---- Accounts -----------------------------------------------------------
 
+  // An older tab would open a numeric timer immediately after sign-in.
+  /** @type {import('express').RequestHandler} */
+  const checkBrowser = (req, res, next) => {
+    if (isBrowserRequest(req) && req.body.supports_timer_scope !== true)
+      return fail(res, 409, 'Refresh this tab before signing in or creating a workspace.');
+    next();
+  };
   const authLimit = rateLimit();
   /** @typedef {Pick<import('./types').Credentials, 'id' | 'name' | 'email'>} Account */
   /** @param {Account} user */
@@ -76,7 +83,7 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
     token: issueToken(account.id, secret, db.namespace),
   });
 
-  app.post('/api/auth/register', authLimit, async (req, res) => {
+  app.post('/api/auth/register', authLimit, checkBrowser, async (req, res) => {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body.password === 'string' ? req.body.password : '';
@@ -102,7 +109,7 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
     });
   });
 
-  app.post('/api/auth/login', authLimit, async (req, res) => {
+  app.post('/api/auth/login', authLimit, checkBrowser, async (req, res) => {
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     if (!email || !password) return fail(res, 400, 'Email and password are required');
@@ -122,7 +129,7 @@ export function createApp({ db, secret, corsOrigin = process.env.CORS_ORIGIN, qu
   });
 
   // A throwaway account with sample data, so a visitor can look around without signing up.
-  app.post('/api/auth/demo', authLimit, async (_req, res) => {
+  app.post('/api/auth/demo', authLimit, checkBrowser, async (_req, res) => {
     const email = `demo-${crypto.randomBytes(6).toString('hex')}@demo.tasktrackr`;
     const hash = await bcrypt.hash(crypto.randomBytes(18).toString('base64url'), 10);
     const id = db.transaction(() => {
